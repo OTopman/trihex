@@ -96,3 +96,10 @@ export declare const EDGE_BIT_LAYOUT: {
     readonly EDGE_INDEX_MASK: bigint;
     readonly ORIGIN_MASK: bigint;
 };
+/**
+ * Options for discrete grid traversal and shortest path search algorithms.
+ */
+export interface GridDistanceOptions {
+    /** Maximum number of grid hops to explore before aborting. Default is 500. */
+    maxHops?: number;
+}

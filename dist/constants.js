@@ -98,7 +98,11 @@ exports.FACE_EDGE_NEIGHBORS = (() => {
     const neighbors = Array.from({ length: 20 }, () => []);
     for (let f = 0; f < 20; f++) {
         const [v0, v1, v2] = exports.ICOSAHEDRON_FACES[f];
-        const fEdges = [[v0, v1], [v1, v2], [v2, v0]];
+        const fEdges = [
+            [v0, v1],
+            [v1, v2],
+            [v2, v0],
+        ];
         for (let e = 0; e < 3; e++) {
             const [a, b] = fEdges[e];
             let matched = false;
@@ -106,7 +110,11 @@ exports.FACE_EDGE_NEIGHBORS = (() => {
                 if (f === f2)
                     continue;
                 const [u0, u1, u2] = exports.ICOSAHEDRON_FACES[f2];
-                const f2Edges = [[u0, u1], [u1, u2], [u2, u0]];
+                const f2Edges = [
+                    [u0, u1],
+                    [u1, u2],
+                    [u2, u0],
+                ];
                 for (let e2 = 0; e2 < 3; e2++) {
                     const [c, d] = f2Edges[e2];
                     if (a === d && b === c) {

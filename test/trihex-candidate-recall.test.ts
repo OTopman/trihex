@@ -1,3 +1,4 @@
+import './setup';
 import {
   createHighwayTopology,
   createRiverBarrierTopology,
@@ -30,8 +31,8 @@ async function runCandidateRecallTests() {
 
   // Island drivers (close in road time)
   for (let i = 0; i < 10; i++) {
-    const lat = 6.450 + (i % 3) * 0.005;
-    const lng = 3.420 + Math.floor(i / 3) * 0.005;
+    const lat = 6.45 + (i % 3) * 0.005;
+    const lng = 3.42 + Math.floor(i / 3) * 0.005;
     const cellId = TriHex.latLngToCell(lat, lng, 9);
     riverDrivers.push({
       driverId: `drv_island_${i}`,
@@ -47,8 +48,8 @@ async function runCandidateRecallTests() {
 
   // Mainland drivers (geodesically close but topologically far)
   for (let i = 0; i < 30; i++) {
-    const lat = 6.480 + (i % 5) * 0.003;
-    const lng = 3.420 + Math.floor(i / 5) * 0.003;
+    const lat = 6.48 + (i % 5) * 0.003;
+    const lng = 3.42 + Math.floor(i / 5) * 0.003;
     const cellId = TriHex.latLngToCell(lat, lng, 9);
     riverDrivers.push({
       driverId: `drv_mainland_${i}`,
@@ -71,14 +72,22 @@ async function runCandidateRecallTests() {
     'lagos'
   );
 
-  console.log(`  ✓ Fleet: ${riverResult.metrics.totalFleetSize} drivers, Retrieved: ${riverResult.metrics.retrievedCount}`);
+  console.log(
+    `  ✓ Fleet: ${riverResult.metrics.totalFleetSize} drivers, Retrieved: ${riverResult.metrics.retrievedCount}`
+  );
   console.log(`  ✓ Recall@5:   ${(riverResult.metrics.recallAt5 * 100).toFixed(1)}%`);
   console.log(`  ✓ Recall@10:  ${(riverResult.metrics.recallAt10 * 100).toFixed(1)}%`);
   console.log(`  ✓ Recall@25:  ${(riverResult.metrics.recallAt25 * 100).toFixed(1)}%`);
 
   // Assertions
-  assert(riverResult.metrics.recallAt5 >= 0.80, `Recall@5 should be >= 0.80, got ${riverResult.metrics.recallAt5}`);
-  assert(riverResult.metrics.recallAt10 >= 0.80, `Recall@10 should be >= 0.80, got ${riverResult.metrics.recallAt10}`);
+  assert(
+    riverResult.metrics.recallAt5 >= 0.8,
+    `Recall@5 should be >= 0.80, got ${riverResult.metrics.recallAt5}`
+  );
+  assert(
+    riverResult.metrics.recallAt10 >= 0.8,
+    `Recall@10 should be >= 0.80, got ${riverResult.metrics.recallAt10}`
+  );
 
   // Ensure top 5 are indeed island drivers (due to road routing cost)
   for (const item of riverResult.trihexTop5) {
@@ -87,7 +96,9 @@ async function runCandidateRecallTests() {
       `Top ranked candidate ${item.driverId} must be on Island due to bridge detour`
     );
   }
-  console.log('  ✓ Top 5 candidates correctly prioritized Island drivers over across-river drivers');
+  console.log(
+    '  ✓ Top 5 candidates correctly prioritized Island drivers over across-river drivers'
+  );
 
   // =========================================================================
   // SCENARIO 2: High-Speed Expressway Corridor vs Congested Local Streets
@@ -100,8 +111,8 @@ async function runCandidateRecallTests() {
 
   // Drivers along high-speed corridor (fast despite distance)
   for (let i = 0; i < 15; i++) {
-    const lat = 6.500 + i * 0.006;
-    const lng = 3.300 + i * 0.006;
+    const lat = 6.5 + i * 0.006;
+    const lng = 3.3 + i * 0.006;
     const cellId = TriHex.latLngToCell(lat, lng, 9);
     hwDrivers.push({
       driverId: `drv_highway_${i}`,
@@ -141,18 +152,27 @@ async function runCandidateRecallTests() {
     'lagos'
   );
 
-  console.log(`  ✓ Fleet: ${hwResult.metrics.totalFleetSize} drivers, Retrieved: ${hwResult.metrics.retrievedCount}`);
+  console.log(
+    `  ✓ Fleet: ${hwResult.metrics.totalFleetSize} drivers, Retrieved: ${hwResult.metrics.retrievedCount}`
+  );
   console.log(`  ✓ Recall@5:   ${(hwResult.metrics.recallAt5 * 100).toFixed(1)}%`);
   console.log(`  ✓ Recall@10:  ${(hwResult.metrics.recallAt10 * 100).toFixed(1)}%`);
   console.log(`  ✓ Recall@25:  ${(hwResult.metrics.recallAt25 * 100).toFixed(1)}%`);
 
-  assert(hwResult.metrics.recallAt5 >= 0.80, `Recall@5 should be >= 0.80, got ${hwResult.metrics.recallAt5}`);
-  assert(hwResult.metrics.recallAt10 >= 0.80, `Recall@10 should be >= 0.80, got ${hwResult.metrics.recallAt10}`);
+  assert(
+    hwResult.metrics.recallAt5 >= 0.8,
+    `Recall@5 should be >= 0.80, got ${hwResult.metrics.recallAt5}`
+  );
+  assert(
+    hwResult.metrics.recallAt10 >= 0.8,
+    `Recall@10 should be >= 0.80, got ${hwResult.metrics.recallAt10}`
+  );
 
   console.log('\n🏆 ALL CANDIDATE RECALL EVALUATIONS PASSED WITH HIGH FIDELITY!\n');
 }
 
-runCandidateRecallTests().catch((err) => {
-  console.error('Fatal error during candidate recall tests:', err);
-  process.exit(1);
+describe('TriHex Candidate Recall Suite', () => {
+  it('passes all candidate recall evaluations', async () => {
+    await runCandidateRecallTests();
+  });
 });

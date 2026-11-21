@@ -28,11 +28,7 @@ function getCellNeighbors(id) {
         const [n0] = constants_1.FACE_EDGE_NEIGHBORS[face][0];
         const [n1] = constants_1.FACE_EDGE_NEIGHBORS[face][1];
         const [n2] = constants_1.FACE_EDGE_NEIGHBORS[face][2];
-        return [
-            (0, triangle_quadtree_1.packTriHexId)(n0, 0, 0n),
-            (0, triangle_quadtree_1.packTriHexId)(n1, 0, 0n),
-            (0, triangle_quadtree_1.packTriHexId)(n2, 0, 0n),
-        ];
+        return [(0, triangle_quadtree_1.packTriHexId)(n0, 0, 0n), (0, triangle_quadtree_1.packTriHexId)(n1, 0, 0n), (0, triangle_quadtree_1.packTriHexId)(n2, 0, 0n)];
     }
     const [a, b, c] = (0, triangle_quadtree_1.mortonToCorners)(morton, resolution);
     const centerU = (a[0] + b[0] + c[0]) / 3;

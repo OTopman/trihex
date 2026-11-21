@@ -1,3 +1,4 @@
+import './setup';
 import {
   CandidateScoring,
   DispatchEngine,
@@ -43,7 +44,11 @@ class MockRedisClient implements RedisCommandClient {
     // Execute atomic Lua logic:
     const existing = this.kvs.get(driverPosKey);
     if (existing) {
-      const previous = JSON.parse(existing.value) as { updatedAt: number; version?: number; cellKey?: string };
+      const previous = JSON.parse(existing.value) as {
+        updatedAt: number;
+        version?: number;
+        cellKey?: string;
+      };
       const prevVer = previous.version ?? 0;
       const inVer = incoming.version ?? 0;
       if (prevVer >= inVer) return 0;
@@ -136,16 +141,19 @@ async function runDispatchTests() {
   const cellKey = formatCellKey(cityId, sampleCell);
   const driverKey = formatDriverKey(cityId, 'drv_1001', sampleCell);
 
-  assert(cellKey.startsWith('{lagos:'), `Cell key must be hash-tagged with {cityId:shard}: ${cellKey}`);
-  assert(driverKey.startsWith('{lagos:'), `Driver key must be hash-tagged with {cityId:shard}: ${driverKey}`);
+  assert(
+    cellKey.startsWith('{lagos:'),
+    `Cell key must be hash-tagged with {cityId:shard}: ${cellKey}`
+  );
+  assert(
+    driverKey.startsWith('{lagos:'),
+    `Driver key must be hash-tagged with {cityId:shard}: ${driverKey}`
+  );
 
   // Verify hash-tag extraction: both must yield exact same hash tag
   const tagCell = cellKey.substring(cellKey.indexOf('{') + 1, cellKey.indexOf('}'));
   const tagDriver = driverKey.substring(driverKey.indexOf('{') + 1, driverKey.indexOf('}'));
-  assert(
-    tagCell === tagDriver,
-    'Both cell and driver keys must share identical cluster hash tags'
-  );
+  assert(tagCell === tagDriver, 'Both cell and driver keys must share identical cluster hash tags');
   console.log(`  ✓ Cluster keys correctly hash-tagged: ${cellKey} & ${driverKey}`);
 
   // =========================================================================
@@ -228,7 +236,7 @@ async function runDispatchTests() {
       const geoDist = TriHex.geodesicDistance(origin, destination);
       // Simulate road network detour factor of 1.35x and urban speed of 25 km/h
       const roadDist = geoDist * 1.35;
-      const durationSec = roadDist / (25 * 1000 / 3600);
+      const durationSec = roadDist / ((25 * 1000) / 3600);
       return {
         distanceMeters: Math.round(roadDist),
         durationSeconds: Math.round(durationSec),
@@ -324,7 +332,9 @@ async function runDispatchTests() {
   const rank1 = candidates[0];
   assert(rank1.driverId.startsWith('drv_close_'), 'Rank 1 candidate should be from close ring');
   console.log(`  ✓ Dispatched ${candidates.length} candidates.`);
-  console.log(`  ✓ Rank 1 Driver: ${rank1.driverId}, Road Distance: ${rank1.routeDistanceMeters}m, ETA: ${rank1.routeDurationSeconds}s`);
+  console.log(
+    `  ✓ Rank 1 Driver: ${rank1.driverId}, Road Distance: ${rank1.routeDistanceMeters}m, ETA: ${rank1.routeDurationSeconds}s`
+  );
 
   // =========================================================================
   // TEST 4: Dense 1D B-Tree Interval Proof (Zero Gap Traversal)
@@ -342,7 +352,9 @@ async function runDispatchTests() {
       `Resolution ${res} to ${targetRes}: Expected exactly ${expectedCount} consecutive IDs, got ${exactDifference}`
     );
   }
-  console.log('  ✓ Verified 100% dense B-Tree interval density (end - start + 1 == 4^ΔR) across all resolutions.');
+  console.log(
+    '  ✓ Verified 100% dense B-Tree interval density (end - start + 1 == 4^ΔR) across all resolutions.'
+  );
 
   // =========================================================================
   // TEST 5: Storage-Agnostic DriverSpatialStore Interface Contract
@@ -379,7 +391,7 @@ async function runDispatchTests() {
   const resilientCell = TriHex.latLngToCell(6.5244, 3.3792, 12);
   await resilientEngine.updateDriverPosition({
     driverId: 'drv_resilient_1',
-    lat: 6.5250,
+    lat: 6.525,
     lng: 3.3795,
     cellId: resilientCell,
     cityId: 'lagos',
@@ -397,39 +409,60 @@ async function runDispatchTests() {
     requiredStatus: 'AVAILABLE',
   });
 
-  assert(fallbackCandidates.length === 1, 'Engine must recover from routing failure and return candidates via Tier 1 fallback');
-  assert(fallbackCandidates[0].driverId === 'drv_resilient_1', 'Candidate must match registered driver');
-  assert(fallbackCandidates[0].estimatedDurationSeconds > 0, 'Must have valid fallback geodesic duration');
-  assert(fallbackCandidates[0].routingFallback === true, 'Must indicate routingFallback was applied');
+  assert(
+    fallbackCandidates.length === 1,
+    'Engine must recover from routing failure and return candidates via Tier 1 fallback'
+  );
+  assert(
+    fallbackCandidates[0].driverId === 'drv_resilient_1',
+    'Candidate must match registered driver'
+  );
+  assert(
+    fallbackCandidates[0].estimatedDurationSeconds > 0,
+    'Must have valid fallback geodesic duration'
+  );
+  assert(
+    fallbackCandidates[0].routingFallback === true,
+    'Must indicate routingFallback was applied'
+  );
 
   // Test 6B: Safe Routing Fallback with Barrier Penalty and Strict Policy Rejection
-  const islandCell = TriHex.latLngToCell(6.4500, 3.4000, 10, 101); // Lagos Island Cluster 101
-  const mainlandCell = TriHex.latLngToCell(6.5100, 3.3750, 10, 102); // Lagos Mainland Cluster 102
+  const islandCell = TriHex.latLngToCell(6.45, 3.4, 10, 101); // Lagos Island Cluster 101
+  const mainlandCell = TriHex.latLngToCell(6.51, 3.375, 10, 102); // Lagos Mainland Cluster 102
   const strictEngine = TriHex.createDispatchEngine({
     routeCostProvider: failingProvider,
     rejectCrossBarrierFallback: true,
   });
   await strictEngine.updateDriverPosition({
     driverId: 'drv_across_river',
-    lat: 6.5100,
-    lng: 3.3750,
+    lat: 6.51,
+    lng: 3.375,
     cellId: mainlandCell,
     cityId: 'lagos',
     version: 1,
     status: 'AVAILABLE',
   });
   const rejectedCrossBarrier = await strictEngine.findCandidates({
-    pickup: { lat: 6.4500, lng: 3.4000 },
+    pickup: { lat: 6.45, lng: 3.4 },
     pickupCellId: islandCell,
     cityId: 'lagos',
     initialRadius: 1,
     maxRadius: 4,
     requiredStatus: 'AVAILABLE',
   });
-  assert(!rejectedCrossBarrier.some(c => c.driverId === 'drv_across_river'), 'Strict safe fallback must reject cross-barrier candidate when routing is down');
-  console.log('  ✓ Verified graceful Tier 1 safe fallback (tagged routingFallback, applied barrier penalty, and enforced strict cross-barrier rejection policy).');
+  assert(
+    !rejectedCrossBarrier.some((c) => c.driverId === 'drv_across_river'),
+    'Strict safe fallback must reject cross-barrier candidate when routing is down'
+  );
+  console.log(
+    '  ✓ Verified graceful Tier 1 safe fallback (tagged routingFallback, applied barrier penalty, and enforced strict cross-barrier rejection policy).'
+  );
 
   console.log('\n🏆 ALL MOBILITY DISPATCH TESTS COMPLETED WITH ZERO DEFECTS!\n');
 }
 
-runDispatchTests();
+describe('TriHex Distributed Mobility Dispatch Suite', () => {
+  it('passes all dispatch tests', async () => {
+    await runDispatchTests();
+  });
+});

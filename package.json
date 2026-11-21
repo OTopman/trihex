@@ -20,12 +20,20 @@
   },
   "scripts": {
     "build": "tsc && esbuild src/index.ts --bundle --platform=node --format=esm --outfile=dist/esm/index.js --packages=external && esbuild src/dispatch.ts --bundle --platform=node --format=esm --outfile=dist/esm/dispatch.js --packages=external && esbuild src/index.ts --bundle --format=esm --outfile=visualizer/trihex.js && node -e \"require('fs').writeFileSync('dist/esm/package.json', '{\\\"type\\\": \\\"module\\\"}')\"",
-    "test": "ts-node -T test/trihex.test.ts && ts-node -T test/trihex-enterprise.test.ts && ts-node -T test/trihex-audit-proofs.test.ts && ts-node -T test/trihex-dispatch.test.ts && ts-node -T test/trihex-adversarial-audit.ts && ts-node -T test/trihex-dual.test.ts && ts-node -T test/trihex-candidate-recall.test.ts && ts-node -T test/trihex-concurrency.test.ts && ts-node -T test/trihex-directed-edge.test.ts && ts-node -T test/trihex-hierarchical-polyfill.test.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "test:legacy": "ts-node -T test/trihex.test.ts && ts-node -T test/trihex-enterprise.test.ts && ts-node -T test/trihex-audit-proofs.test.ts && ts-node -T test/trihex-dispatch.test.ts && ts-node -T test/trihex-adversarial-audit.ts && ts-node -T test/trihex-dual.test.ts && ts-node -T test/trihex-candidate-recall.test.ts && ts-node -T test/trihex-concurrency.test.ts && ts-node -T test/trihex-directed-edge.test.ts && ts-node -T test/trihex-hierarchical-polyfill.test.ts && ts-node -T test/trihex-phase1.test.ts",
     "test:massive": "ts-node -T test/trihex-massive-scale.test.ts",
     "test:redis-integration": "ts-node -T test/trihex-redis-live-cluster.test.ts",
     "test:real-road-recall": "ts-node -T test/trihex-real-road-recall.test.ts",
     "test:voronoi-oracle": "ts-node -T test/independent-voronoi-oracle.ts",
     "test:concurrency-scaling": "ts-node -T test/trihex-concurrency-scaling.test.ts",
+    "lint": "eslint src/ test/",
+    "lint:fix": "eslint src/ test/ --fix",
+    "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
+    "format:check": "prettier --check \"src/**/*.ts\" \"test/**/*.ts\"",
+    "docs": "typedoc --options typedoc.json",
     "benchmark": "ts-node -T benchmarks/benchmark.ts",
     "benchmark:independent": "ts-node -T benchmarks/independent-benchmark.ts",
     "visualizer": "npx -y serve ./visualizer -p 3000",
@@ -64,9 +72,16 @@
   "devDependencies": {
     "@types/ioredis": "^4.28.10",
     "@types/node": "^22.13.0",
+    "@typescript-eslint/eslint-plugin": "^8.73.0",
+    "@typescript-eslint/parser": "^8.73.0",
+    "@vitest/coverage-v8": "^5.1.1",
     "esbuild": "^0.28.2",
+    "eslint": "^10.15.0",
     "ioredis": "^6.0.0",
+    "prettier": "^3.10.1",
     "ts-node": "^10.9.2",
-    "typescript": "^5.8.2"
+    "typedoc": "^0.28.20",
+    "typescript": "^5.8.2",
+    "vitest": "^5.1.1"
   }
 }

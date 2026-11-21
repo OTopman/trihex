@@ -4,13 +4,12 @@ import {
   getDirectedEdge,
   getDirectedEdgeBoundary,
   getDirectedEdgeDestination,
+  getDirectedEdgeLength,
   getDirectedEdgeOrigin,
-  isDirectedEdge
+  isDirectedEdge,
+  originToDirectedEdges,
 } from './directed-edge';
-import {
-  DispatchEngine,
-  DispatchEngineOptions,
-} from './dispatch';
+import { DispatchEngine, DispatchEngineOptions } from './dispatch';
 import {
   CellFeatureProperties,
   cellsToGeoJSON,
@@ -20,21 +19,27 @@ import {
   GeoJSONPolygonGeometry,
   hexDualToGeoJSON,
 } from './geojson';
+import { cellDiskDistances, gridDistance, gridPath, hexRingDistances } from './grid-traversal';
 import {
+  dualToPrimalCells,
+  getCellFace,
+  getCellResolution,
   getDualBoundary,
   getDualDisk,
   getDualNeighbors,
   getHexDual,
   getHexDualBoundary,
   getHexNeighbors,
+  getPentagonCells,
   getResolutionDualCells,
   hexRing,
+  isDualCellId,
+  isPentagon,
+  isPrimalCellId,
+  latLngToDualCell,
+  primalToDualCells,
 } from './hex-dual';
-import {
-  geodesicDistance,
-  geoToVector3D,
-  projectToFace,
-} from './icosahedron';
+import { geodesicDistance, geoToVector3D, projectToFace } from './icosahedron';
 import {
   defaultTopologyRegistry,
   effectiveDistance,
@@ -52,12 +57,7 @@ import {
   polygonToCompactedCells,
   RasterizePolygonOptions,
 } from './rasterization';
-import {
-  bigIntReplacer,
-  cellToString,
-  isValidCell,
-  stringToCell,
-} from './serialization';
+import { bigIntReplacer, cellToString, isValidCell, stringToCell } from './serialization';
 import {
   barycentricToMorton,
   cellToBoundary,
@@ -73,14 +73,12 @@ import {
   CellRange,
   EffectiveDistanceParams,
   GeoCoord,
+  GridDistanceOptions,
   HexDual,
   TriHexEdgeId,
-  TriHexId
+  TriHexId,
 } from './types';
-import {
-  validateCoordinates,
-  validateResolution
-} from './validation';
+import { validateCoordinates, validateResolution } from './validation';
 
 /**
  * TriHex: Unified 64-bit Discrete Global Grid System & Mobility Spatial Engine
@@ -351,14 +349,18 @@ export class TriHex {
   /**
    * Exports a triangular cell as an RFC 7946 GeoJSON Feature<Polygon>
    */
-  public static cellToGeoJSON(id: TriHexId): GeoJSONFeature<GeoJSONPolygonGeometry, CellFeatureProperties> {
+  public static cellToGeoJSON(
+    id: TriHexId
+  ): GeoJSONFeature<GeoJSONPolygonGeometry, CellFeatureProperties> {
     return cellToGeoJSON(id);
   }
 
   /**
    * Exports the hexagonal Voronoi dual of a cell as an RFC 7946 GeoJSON Feature<Polygon>
    */
-  public static hexDualToGeoJSON(id: TriHexId): GeoJSONFeature<GeoJSONPolygonGeometry, CellFeatureProperties> {
+  public static hexDualToGeoJSON(
+    id: TriHexId
+  ): GeoJSONFeature<GeoJSONPolygonGeometry, CellFeatureProperties> {
     return hexDualToGeoJSON(id);
   }
 
@@ -498,6 +500,120 @@ export class TriHex {
   }
 
   /**
+   * Returns true if the cell is a dual Voronoi cell (Mode bit 53 is 1).
+   */
+  public static isDualCell(id: TriHexId): boolean {
+    return isDualCellId(id);
+  }
+
+  /**
+   * Returns true if the cell is a primal triangular cell (Mode bit 53 is 0).
+   */
+  public static isPrimalCell(id: TriHexId): boolean {
+    return isPrimalCellId(id);
+  }
+
+  /**
+   * Returns true if the cell is one of the 12 pentagonal Euler singularities in the dual Voronoi mesh.
+   */
+  public static isPentagon(id: TriHexId): boolean {
+    return isPentagon(id);
+  }
+
+  /**
+   * Returns the 12 canonical dual pentagonal cells at the given resolution.
+   */
+  public static getPentagonCells(resolution: number): TriHexId[] {
+    return getPentagonCells(resolution);
+  }
+
+  /**
+   * Extracts the resolution level (0 to 15) from a TriHexId.
+   */
+  public static getCellResolution(id: TriHexId): number {
+    return getCellResolution(id);
+  }
+
+  /**
+   * Extracts the icosahedron face index (0 to 19) from a TriHexId.
+   */
+  public static getCellFace(id: TriHexId): number {
+    return getCellFace(id);
+  }
+
+  /**
+   * Directly projects geographic coordinates to the enclosing spherical Voronoi dual cell.
+   */
+  public static latLngToDualCell(lat: number, lng: number, resolution: number): TriHexId {
+    return latLngToDualCell(lat, lng, resolution);
+  }
+
+  /**
+   * Returns the 3 spherical Voronoi dual cells corresponding to the 3 vertices of a primal triangle.
+   */
+  public static primalToDualCells(id: TriHexId): [TriHexId, TriHexId, TriHexId] {
+    return primalToDualCells(id);
+  }
+
+  /**
+   * Returns all incident primal triangular cells meeting at the vertex of a dual Voronoi cell.
+   * Returns 6 primal triangles for regular hexagons, and 5 for the 12 pentagonal singularities.
+   */
+  public static dualToPrimalCells(id: TriHexId): TriHexId[] {
+    return dualToPrimalCells(id);
+  }
+
+  /**
+   * Returns all outgoing canonical 63-bit directed edge IDs originating from a given cell.
+   */
+  public static originToDirectedEdges(origin: TriHexId): TriHexEdgeId[] {
+    return originToDirectedEdges(origin);
+  }
+
+  /**
+   * Returns the spherical great-circle length (in meters) of a directed edge boundary.
+   */
+  public static getDirectedEdgeLength(edgeId: TriHexEdgeId): number {
+    return getDirectedEdgeLength(edgeId);
+  }
+
+  /**
+   * Returns concentric ring shells of spherical Voronoi dual cells partitioned by graph distance.
+   */
+  public static hexRingDistances(originId: TriHexId, radius: number): TriHexId[][] {
+    return hexRingDistances(originId, radius);
+  }
+
+  /**
+   * Returns concentric ring shells of primal triangular cells partitioned by graph distance.
+   */
+  public static cellDiskDistances(originId: TriHexId, radius: number): TriHexId[][] {
+    return cellDiskDistances(originId, radius);
+  }
+
+  /**
+   * Computes the discrete topological grid distance (number of cell hops) between two cells.
+   */
+  public static gridDistance(
+    origin: TriHexId,
+    destination: TriHexId,
+    options?: GridDistanceOptions
+  ): number {
+    return gridDistance(origin, destination, options);
+  }
+
+  /**
+   * Computes the discrete shortest grid path of contiguous cells between origin and destination.
+   */
+  public static gridPath(
+    origin: TriHexId,
+    destination: TriHexId,
+    options?: GridDistanceOptions
+  ): TriHexId[] {
+    return gridPath(origin, destination, options);
+  }
+
+  /**
    * Creates an instance of the Multi-Tier Mobility Dispatch Engine
    */
   public static createDispatchEngine(options?: DispatchEngineOptions): DispatchEngine {
@@ -513,6 +629,7 @@ export * from './constants';
 export * from './directed-edge';
 export * from './dispatch';
 export * from './geojson';
+export * from './grid-traversal';
 export * from './hex-dual';
 export * from './icosahedron';
 export * from './network-metric';

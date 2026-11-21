@@ -20,6 +20,7 @@ const compaction_1 = require("./compaction");
 const directed_edge_1 = require("./directed-edge");
 const dispatch_1 = require("./dispatch");
 const geojson_1 = require("./geojson");
+const grid_traversal_1 = require("./grid-traversal");
 const hex_dual_1 = require("./hex-dual");
 const icosahedron_1 = require("./icosahedron");
 const network_metric_1 = require("./network-metric");
@@ -340,6 +341,97 @@ class TriHex {
         return cellId;
     }
     /**
+     * Returns true if the cell is a dual Voronoi cell (Mode bit 53 is 1).
+     */
+    static isDualCell(id) {
+        return (0, hex_dual_1.isDualCellId)(id);
+    }
+    /**
+     * Returns true if the cell is a primal triangular cell (Mode bit 53 is 0).
+     */
+    static isPrimalCell(id) {
+        return (0, hex_dual_1.isPrimalCellId)(id);
+    }
+    /**
+     * Returns true if the cell is one of the 12 pentagonal Euler singularities in the dual Voronoi mesh.
+     */
+    static isPentagon(id) {
+        return (0, hex_dual_1.isPentagon)(id);
+    }
+    /**
+     * Returns the 12 canonical dual pentagonal cells at the given resolution.
+     */
+    static getPentagonCells(resolution) {
+        return (0, hex_dual_1.getPentagonCells)(resolution);
+    }
+    /**
+     * Extracts the resolution level (0 to 15) from a TriHexId.
+     */
+    static getCellResolution(id) {
+        return (0, hex_dual_1.getCellResolution)(id);
+    }
+    /**
+     * Extracts the icosahedron face index (0 to 19) from a TriHexId.
+     */
+    static getCellFace(id) {
+        return (0, hex_dual_1.getCellFace)(id);
+    }
+    /**
+     * Directly projects geographic coordinates to the enclosing spherical Voronoi dual cell.
+     */
+    static latLngToDualCell(lat, lng, resolution) {
+        return (0, hex_dual_1.latLngToDualCell)(lat, lng, resolution);
+    }
+    /**
+     * Returns the 3 spherical Voronoi dual cells corresponding to the 3 vertices of a primal triangle.
+     */
+    static primalToDualCells(id) {
+        return (0, hex_dual_1.primalToDualCells)(id);
+    }
+    /**
+     * Returns all incident primal triangular cells meeting at the vertex of a dual Voronoi cell.
+     * Returns 6 primal triangles for regular hexagons, and 5 for the 12 pentagonal singularities.
+     */
+    static dualToPrimalCells(id) {
+        return (0, hex_dual_1.dualToPrimalCells)(id);
+    }
+    /**
+     * Returns all outgoing canonical 63-bit directed edge IDs originating from a given cell.
+     */
+    static originToDirectedEdges(origin) {
+        return (0, directed_edge_1.originToDirectedEdges)(origin);
+    }
+    /**
+     * Returns the spherical great-circle length (in meters) of a directed edge boundary.
+     */
+    static getDirectedEdgeLength(edgeId) {
+        return (0, directed_edge_1.getDirectedEdgeLength)(edgeId);
+    }
+    /**
+     * Returns concentric ring shells of spherical Voronoi dual cells partitioned by graph distance.
+     */
+    static hexRingDistances(originId, radius) {
+        return (0, grid_traversal_1.hexRingDistances)(originId, radius);
+    }
+    /**
+     * Returns concentric ring shells of primal triangular cells partitioned by graph distance.
+     */
+    static cellDiskDistances(originId, radius) {
+        return (0, grid_traversal_1.cellDiskDistances)(originId, radius);
+    }
+    /**
+     * Computes the discrete topological grid distance (number of cell hops) between two cells.
+     */
+    static gridDistance(origin, destination, options) {
+        return (0, grid_traversal_1.gridDistance)(origin, destination, options);
+    }
+    /**
+     * Computes the discrete shortest grid path of contiguous cells between origin and destination.
+     */
+    static gridPath(origin, destination, options) {
+        return (0, grid_traversal_1.gridPath)(origin, destination, options);
+    }
+    /**
      * Creates an instance of the Multi-Tier Mobility Dispatch Engine
      */
     static createDispatchEngine(options) {
@@ -355,6 +447,7 @@ __exportStar(require("./constants"), exports);
 __exportStar(require("./directed-edge"), exports);
 __exportStar(require("./dispatch"), exports);
 __exportStar(require("./geojson"), exports);
+__exportStar(require("./grid-traversal"), exports);
 __exportStar(require("./hex-dual"), exports);
 __exportStar(require("./icosahedron"), exports);
 __exportStar(require("./network-metric"), exports);

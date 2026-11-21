@@ -28,3 +28,11 @@ export declare function validateResolution(resolution: number): void;
  * Validates graph search radius.
  */
 export declare function validateRadius(radius: number, maxRadius?: number): void;
+/**
+ * Validates that two cells share the exact same resolution.
+ */
+export declare function validateSameResolution(idA: TriHexId, idB: TriHexId): void;
+/**
+ * Validates that two cells are of the same structural type (both primal or both dual).
+ */
+export declare function validateHomogeneousType(idA: TriHexId, idB: TriHexId): void;

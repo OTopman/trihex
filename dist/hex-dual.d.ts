@@ -10,6 +10,10 @@ export declare function packDualCellId(face: number, resolution: number, I: numb
  */
 export declare function isDualCellId(id: TriHexId): boolean;
 /**
+ * Returns true if the given TriHexId represents a primal triangular cell.
+ */
+export declare function isPrimalCellId(id: TriHexId): boolean;
+/**
  * Decodes a dual Voronoi cell ID into its canonical components.
  */
 export declare function unpackDualCellId(id: TriHexId): {
@@ -76,3 +80,32 @@ export declare const getDualDisk: typeof hexRing;
  * (6 vertices for regular hexagons, 5 vertices for pentagonal Euler singularities).
  */
 export declare const getDualBoundary: typeof getHexDualBoundary;
+/**
+ * Returns true if the given cell ID represents one of the 12 pentagonal Euler singularities.
+ */
+export declare function isPentagon(id: TriHexId): boolean;
+/**
+ * Returns the 12 canonical dual cell IDs corresponding to the 12 icosahedral vertices at the given resolution.
+ */
+export declare function getPentagonCells(resolution: number): TriHexId[];
+/**
+ * Extracts the resolution level (0 to 15) from any valid TriHexId.
+ */
+export declare function getCellResolution(id: TriHexId): number;
+/**
+ * Extracts the icosahedron face index (0 to 19) from any valid TriHexId.
+ */
+export declare function getCellFace(id: TriHexId): number;
+/**
+ * Directly projects geographic coordinates (lat, lng) to the enclosing spherical Voronoi dual cell.
+ */
+export declare function latLngToDualCell(lat: number, lng: number, resolution: number): TriHexId;
+/**
+ * Returns the three spherical Voronoi dual cells corresponding to the three vertices of a primal triangle.
+ */
+export declare function primalToDualCells(id: TriHexId): [TriHexId, TriHexId, TriHexId];
+/**
+ * Returns all incident primal triangular cells meeting at the vertex of a dual Voronoi cell.
+ * Returns 6 primal triangles for regular hexagons, and 5 for the 12 pentagonal singularities.
+ */
+export declare function dualToPrimalCells(id: TriHexId): TriHexId[];

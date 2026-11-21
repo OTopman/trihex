@@ -83,14 +83,22 @@ var FACE_EDGE_NEIGHBORS = (() => {
   const neighbors = Array.from({ length: 20 }, () => []);
   for (let f = 0; f < 20; f++) {
     const [v0, v1, v2] = ICOSAHEDRON_FACES[f];
-    const fEdges = [[v0, v1], [v1, v2], [v2, v0]];
+    const fEdges = [
+      [v0, v1],
+      [v1, v2],
+      [v2, v0]
+    ];
     for (let e = 0; e < 3; e++) {
       const [a, b] = fEdges[e];
       let matched = false;
       for (let f2 = 0; f2 < 20; f2++) {
         if (f === f2) continue;
         const [u0, u1, u2] = ICOSAHEDRON_FACES[f2];
-        const f2Edges = [[u0, u1], [u1, u2], [u2, u0]];
+        const f2Edges = [
+          [u0, u1],
+          [u1, u2],
+          [u2, u0]
+        ];
         for (let e2 = 0; e2 < 3; e2++) {
           const [c, d] = f2Edges[e2];
           if (a === d && b === c) {
@@ -102,7 +110,9 @@ var FACE_EDGE_NEIGHBORS = (() => {
         if (matched) break;
       }
       if (!matched) {
-        throw new Error(`Icosahedron seam topology error: no matching edge for face ${f} edge ${e}`);
+        throw new Error(
+          `Icosahedron seam topology error: no matching edge for face ${f} edge ${e}`
+        );
       }
     }
   }
@@ -150,11 +160,7 @@ function geoToVector3D(lat, lng) {
   const phi = lat * DEG2RAD;
   const lambda = lng * DEG2RAD;
   const cosPhi = Math.cos(phi);
-  return [
-    cosPhi * Math.cos(lambda),
-    cosPhi * Math.sin(lambda),
-    Math.sin(phi)
-  ];
+  return [cosPhi * Math.cos(lambda), cosPhi * Math.sin(lambda), Math.sin(phi)];
 }
 function vector3DToGeo(v) {
   const len = Math.hypot(v[0], v[1], v[2]);
@@ -172,11 +178,7 @@ function dotProduct(a, b) {
   return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 function crossProduct(a, b) {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0]
-  ];
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
 function normalize(v) {
   const len = Math.hypot(v[0], v[1], v[2]);
@@ -199,11 +201,7 @@ function slerp(v0, v1, t) {
   const sinTheta0 = Math.sin(theta0);
   const s0 = Math.cos(theta) - dot * (sinTheta / sinTheta0);
   const s1 = sinTheta / sinTheta0;
-  return [
-    s0 * v0[0] + s1 * v1[0],
-    s0 * v0[1] + s1 * v1[1],
-    s0 * v0[2] + s1 * v1[2]
-  ];
+  return [s0 * v0[0] + s1 * v1[0], s0 * v0[1] + s1 * v1[1], s0 * v0[2] + s1 * v1[2]];
 }
 function geodesicDistance(coordA, coordB) {
   const lat1 = coordA.lat * DEG2RAD;
@@ -405,9 +403,7 @@ function isValidCell(input) {
 }
 function validateCoordinates(lat, lng) {
   if (typeof lat !== "number" || typeof lng !== "number" || !Number.isFinite(lat) || !Number.isFinite(lng)) {
-    throw new TypeError(
-      `Coordinates must be finite numbers. Received lat=${lat}, lng=${lng}`
-    );
+    throw new TypeError(`Coordinates must be finite numbers. Received lat=${lat}, lng=${lng}`);
   }
   if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
     throw new RangeError(
@@ -435,21 +431,45 @@ function validateRadius(radius, maxRadius = 15) {
     );
   }
 }
+function validateSameResolution(idA, idB) {
+  const resA = Number(idA >> BIT_LAYOUT.RES_SHIFT & 0x0fn);
+  const resB = Number(idB >> BIT_LAYOUT.RES_SHIFT & 0x0fn);
+  if (resA !== resB) {
+    throw new RangeError(
+      `Resolution mismatch: cell 0x${idA.toString(16)} (res ${resA}) and cell 0x${idB.toString(16)} (res ${resB}) must have identical resolutions`
+    );
+  }
+}
+function validateHomogeneousType(idA, idB) {
+  const isDualA = (idA >> 53n & 1n) === 1n;
+  const isDualB = (idB >> 53n & 1n) === 1n;
+  if (isDualA !== isDualB) {
+    throw new TypeError(
+      `Cannot perform operation between heterogeneous cell types: cell 0x${idA.toString(16)} is ${isDualA ? "dual" : "primal"}, but cell 0x${idB.toString(16)} is ${isDualB ? "dual" : "primal"}`
+    );
+  }
+}
 
 // src/triangle-quadtree.ts
 function packTriHexId(face, resolution, morton, _dualSector = 0, _topoCluster = 0) {
   if (typeof face !== "number" || !Number.isInteger(face) || face < 0 || face >= BIT_LAYOUT.TOTAL_FACES) {
-    throw new RangeError(`Face ${face} must be an integer between 0 and ${BIT_LAYOUT.TOTAL_FACES - 1}`);
+    throw new RangeError(
+      `Face ${face} must be an integer between 0 and ${BIT_LAYOUT.TOTAL_FACES - 1}`
+    );
   }
   if (typeof resolution !== "number" || !Number.isInteger(resolution) || resolution < 0 || resolution > BIT_LAYOUT.MAX_RESOLUTION) {
-    throw new RangeError(`Resolution ${resolution} must be an integer between 0 and ${BIT_LAYOUT.MAX_RESOLUTION}`);
+    throw new RangeError(
+      `Resolution ${resolution} must be an integer between 0 and ${BIT_LAYOUT.MAX_RESOLUTION}`
+    );
   }
   if (typeof morton !== "bigint") {
     throw new TypeError(`Morton code must be a BigInt, received ${typeof morton}`);
   }
   const maxMorton = resolution === 0 ? 0n : (1n << BigInt(resolution * 2)) - 1n;
   if (morton < 0n || morton > maxMorton) {
-    throw new RangeError(`Morton code ${morton} is invalid for resolution ${resolution} (must be in [0, ${maxMorton}])`);
+    throw new RangeError(
+      `Morton code ${morton} is invalid for resolution ${resolution} (must be in [0, ${maxMorton}])`
+    );
   }
   let id = 0n;
   id |= BigInt(face) << BIT_LAYOUT.FACE_SHIFT;
@@ -564,7 +584,7 @@ function cellToChildrenRange(id, targetResolution) {
   };
 }
 function cellToChildren(id, targetResolution) {
-  const { face, resolution } = unpackTriHexId(id);
+  const { resolution } = unpackTriHexId(id);
   const targetRes = targetResolution ?? resolution + 1;
   const range = cellToChildrenRange(id, targetRes);
   const children = [];
@@ -600,11 +620,7 @@ function getCellNeighbors(id) {
     const [n0] = FACE_EDGE_NEIGHBORS[face][0];
     const [n1] = FACE_EDGE_NEIGHBORS[face][1];
     const [n2] = FACE_EDGE_NEIGHBORS[face][2];
-    return [
-      packTriHexId(n0, 0, 0n),
-      packTriHexId(n1, 0, 0n),
-      packTriHexId(n2, 0, 0n)
-    ];
+    return [packTriHexId(n0, 0, 0n), packTriHexId(n1, 0, 0n), packTriHexId(n2, 0, 0n)];
   }
   const [a, b, c] = mortonToCorners(morton, resolution);
   const centerU = (a[0] + b[0] + c[0]) / 3;
@@ -809,6 +825,9 @@ function packDualCellId(face, resolution, I, J) {
 function isDualCellId(id) {
   return (id >> 53n & 1n) === 1n;
 }
+function isPrimalCellId(id) {
+  return !isDualCellId(id);
+}
 function unpackDualCellId(id) {
   return {
     face: Number(id >> BIT_LAYOUT.FACE_SHIFT & 0x1fn),
@@ -975,11 +994,16 @@ function vKey(v) {
 function getFaceTrianglesTouching(N, I, J) {
   const tris = [];
   if (I >= 0 && J >= 0 && I + J < N) tris.push({ u: (I + 1 / 3) / N, v: (J + 1 / 3) / N });
-  if (I - 1 >= 0 && J >= 0 && I - 1 + J < N) tris.push({ u: (I - 1 + 1 / 3) / N, v: (J + 1 / 3) / N });
-  if (I >= 0 && J - 1 >= 0 && I + J - 1 < N) tris.push({ u: (I + 1 / 3) / N, v: (J - 1 + 1 / 3) / N });
-  if (I - 1 >= 0 && J >= 0 && I - 1 + J < N - 1) tris.push({ u: (I - 1 + 2 / 3) / N, v: (J + 2 / 3) / N });
-  if (I - 1 >= 0 && J - 1 >= 0 && I - 1 + J - 1 < N - 1) tris.push({ u: (I - 1 + 2 / 3) / N, v: (J - 1 + 2 / 3) / N });
-  if (I >= 0 && J - 1 >= 0 && I + J - 1 < N - 1) tris.push({ u: (I + 2 / 3) / N, v: (J - 1 + 2 / 3) / N });
+  if (I - 1 >= 0 && J >= 0 && I - 1 + J < N)
+    tris.push({ u: (I - 1 + 1 / 3) / N, v: (J + 1 / 3) / N });
+  if (I >= 0 && J - 1 >= 0 && I + J - 1 < N)
+    tris.push({ u: (I + 1 / 3) / N, v: (J - 1 + 1 / 3) / N });
+  if (I - 1 >= 0 && J >= 0 && I - 1 + J < N - 1)
+    tris.push({ u: (I - 1 + 2 / 3) / N, v: (J + 2 / 3) / N });
+  if (I - 1 >= 0 && J - 1 >= 0 && I - 1 + J - 1 < N - 1)
+    tris.push({ u: (I - 1 + 2 / 3) / N, v: (J - 1 + 2 / 3) / N });
+  if (I >= 0 && J - 1 >= 0 && I + J - 1 < N - 1)
+    tris.push({ u: (I + 2 / 3) / N, v: (J - 1 + 2 / 3) / N });
   return tris;
 }
 function getCircumcentersForVertex(face, resolution, I, J) {
@@ -1178,7 +1202,7 @@ function getNeighborVertices(face, resolution, I, J) {
   ];
 }
 function orderCyclic(center, points) {
-  let ref = Math.abs(center[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+  const ref = Math.abs(center[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
   const d = dotProduct(ref, center);
   const u = [ref[0] - d * center[0], ref[1] - d * center[1], ref[2] - d * center[2]];
   const uLen = Math.hypot(u[0], u[1], u[2]);
@@ -1225,18 +1249,16 @@ function getHexDual(id) {
   const ordered3D = orderCyclic(center3D, circumcenters);
   const boundary = ordered3D.map(vector3DToGeo);
   const neighborVerts = getNeighborVertices(can.face, resolution, can.I, can.J);
-  const neighborIds = neighborVerts.map(
-    (nv) => packDualCellId(nv.face, resolution, nv.I, nv.J)
-  );
+  const neighborIds = neighborVerts.map((nv) => packDualCellId(nv.face, resolution, nv.I, nv.J));
   const canonicalDualId = packDualCellId(can.face, resolution, can.I, can.J);
-  const isPentagon = circumcenters.length === 5;
-  const degree = isPentagon ? 5 : 6;
+  const isPentagon2 = circumcenters.length === 5;
+  const degree = isPentagon2 ? 5 : 6;
   return {
     id: canonicalDualId,
     center: centerGeo,
     boundary,
     neighbors: neighborIds,
-    isPentagon,
+    isPentagon: isPentagon2,
     degree
   };
 }
@@ -1276,6 +1298,198 @@ function hexRing(originId, radius) {
 var getDualNeighbors = getHexNeighbors;
 var getDualDisk = hexRing;
 var getDualBoundary = getHexDualBoundary;
+function isPentagon(id) {
+  if (!isDualCellId(id)) return false;
+  validateCellId(id);
+  const { face, resolution, I, J } = unpackDualCellId(id);
+  const can = getCanonicalVertex(face, resolution, I, J);
+  return can.isCorner;
+}
+function getPentagonCells(resolution) {
+  validateResolution(resolution);
+  const N = 1 << resolution;
+  const pentagons = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (let icoV = 0; icoV < 12; icoV++) {
+    const meetingFaces = VERTEX_FACES[icoV];
+    const canFace = Math.min(...meetingFaces);
+    const [v0, v1] = ICOSAHEDRON_FACES[canFace];
+    let canI = 0;
+    let canJ = 0;
+    if (v0 === icoV) {
+      canI = 0;
+      canJ = 0;
+    } else if (v1 === icoV) {
+      canI = N;
+      canJ = 0;
+    } else {
+      canI = 0;
+      canJ = N;
+    }
+    const id = packDualCellId(canFace, resolution, canI, canJ);
+    const key = id.toString();
+    if (!seen.has(key)) {
+      seen.add(key);
+      pentagons.push(id);
+    }
+  }
+  return pentagons;
+}
+function getCellResolution(id) {
+  validateCellId(id);
+  return Number(id >> BIT_LAYOUT.RES_SHIFT & 0x0fn);
+}
+function getCellFace(id) {
+  validateCellId(id);
+  return Number(id >> BIT_LAYOUT.FACE_SHIFT & 0x1fn);
+}
+function latLngToDualCell(lat, lng, resolution) {
+  validateCoordinates(lat, lng);
+  validateResolution(resolution);
+  const P = geoToVector3D(lat, lng);
+  const proj = projectToFace(P);
+  const { morton } = barycentricToMorton(proj.u, proj.v, resolution);
+  const corners = mortonToCorners(morton, resolution);
+  const N = 1 << resolution;
+  let bestCorner = corners[0];
+  let maxDot = -Infinity;
+  for (const [cu, cv] of corners) {
+    const geo = inverseProjectFromFace(proj.face, cu, cv);
+    const vec = geoToVector3D(geo.lat, geo.lng);
+    const dot = dotProduct(P, vec);
+    if (dot > maxDot) {
+      maxDot = dot;
+      bestCorner = [cu, cv];
+    }
+  }
+  const I = Math.round(bestCorner[0] * N);
+  const J = Math.round(bestCorner[1] * N);
+  const can = getCanonicalVertex(proj.face, resolution, I, J);
+  return packDualCellId(can.face, resolution, can.I, can.J);
+}
+function primalToDualCells(id) {
+  if (isDualCellId(id)) {
+    throw new TypeError(
+      `Expected primal triangle cell ID, received dual Voronoi cell ID 0x${id.toString(16)}`
+    );
+  }
+  validateCellId(id);
+  const { face, resolution, morton } = unpackTriHexId(id);
+  const corners = mortonToCorners(morton, resolution);
+  const N = 1 << resolution;
+  const dualCells = corners.map(([cu, cv]) => {
+    const I = Math.round(cu * N);
+    const J = Math.round(cv * N);
+    const can = getCanonicalVertex(face, resolution, I, J);
+    return packDualCellId(can.face, resolution, can.I, can.J);
+  });
+  return [dualCells[0], dualCells[1], dualCells[2]];
+}
+function dualToPrimalCells(id) {
+  if (!isDualCellId(id)) {
+    throw new TypeError(
+      `Expected dual Voronoi cell ID, received primal triangle cell ID 0x${id.toString(16)}`
+    );
+  }
+  validateCellId(id);
+  const { face, resolution, I, J } = unpackDualCellId(id);
+  const can = getCanonicalVertex(face, resolution, I, J);
+  const N = 1 << resolution;
+  const isC0 = can.I === 0 && can.J === 0;
+  const isC1 = can.I === N && can.J === 0;
+  const isC2 = can.I === 0 && can.J === N;
+  const triangles = [];
+  const seen = /* @__PURE__ */ new Set();
+  const addPrimalCell = (f, u, v) => {
+    const { morton } = barycentricToMorton(u, v, resolution);
+    const cellId = packTriHexId(f, resolution, morton);
+    const key = cellId.toString();
+    if (!seen.has(key)) {
+      seen.add(key);
+      triangles.push(cellId);
+    }
+  };
+  if (isC0 || isC1 || isC2) {
+    const icoV = isC0 ? ICOSAHEDRON_FACES[can.face][0] : isC1 ? ICOSAHEDRON_FACES[can.face][1] : ICOSAHEDRON_FACES[can.face][2];
+    const meetingFaces = VERTEX_FACES[icoV];
+    for (const f of meetingFaces) {
+      const [v0, v1] = ICOSAHEDRON_FACES[f];
+      let u = 0;
+      let v = 0;
+      if (v0 === icoV) {
+        u = 1 / (3 * N);
+        v = 1 / (3 * N);
+      } else if (v1 === icoV) {
+        u = 1 - 2 / (3 * N);
+        v = 1 / (3 * N);
+      } else {
+        u = 1 / (3 * N);
+        v = 1 - 2 / (3 * N);
+      }
+      addPrimalCell(f, u, v);
+    }
+    return triangles;
+  }
+  for (const t of getFaceTrianglesTouching(N, can.I, can.J)) {
+    addPrimalCell(can.face, t.u, t.v);
+  }
+  if (can.J === 0) {
+    const [nF, nE] = FACE_EDGE_NEIGHBORS[can.face][0];
+    const s = N - can.I;
+    let u = 0;
+    let v = 0;
+    if (nE === 0) {
+      u = s;
+      v = 0;
+    } else if (nE === 1) {
+      u = N - s;
+      v = s;
+    } else {
+      u = 0;
+      v = N - s;
+    }
+    for (const t of getFaceTrianglesTouching(N, u, v)) {
+      addPrimalCell(nF, t.u, t.v);
+    }
+  } else if (can.I + can.J === N) {
+    const [nF, nE] = FACE_EDGE_NEIGHBORS[can.face][1];
+    const s = N - can.J;
+    let u = 0;
+    let v = 0;
+    if (nE === 0) {
+      u = s;
+      v = 0;
+    } else if (nE === 1) {
+      u = N - s;
+      v = s;
+    } else {
+      u = 0;
+      v = N - s;
+    }
+    for (const t of getFaceTrianglesTouching(N, u, v)) {
+      addPrimalCell(nF, t.u, t.v);
+    }
+  } else if (can.I === 0) {
+    const [nF, nE] = FACE_EDGE_NEIGHBORS[can.face][2];
+    const s = can.J;
+    let u = 0;
+    let v = 0;
+    if (nE === 0) {
+      u = s;
+      v = 0;
+    } else if (nE === 1) {
+      u = N - s;
+      v = s;
+    } else {
+      u = 0;
+      v = N - s;
+    }
+    for (const t of getFaceTrianglesTouching(N, u, v)) {
+      addPrimalCell(nF, t.u, t.v);
+    }
+  }
+  return triangles;
+}
 
 // src/directed-edge.ts
 function isDirectedEdge(id) {
@@ -1416,6 +1630,30 @@ function getDirectedEdgeDetails(edgeId) {
     isDual,
     boundary
   };
+}
+function originToDirectedEdges(origin) {
+  validateCellId(origin);
+  const isDual = isDualCellId(origin);
+  if (!isDual) {
+    const edges = [];
+    for (let i = 0n; i < 3n; i++) {
+      edges.push(origin | EDGE_BIT_LAYOUT.EDGE_FLAG_MASK | i << EDGE_BIT_LAYOUT.EDGE_INDEX_SHIFT);
+    }
+    return edges;
+  } else {
+    const dual = getHexDual(origin);
+    const count = BigInt(dual.neighbors.length);
+    const edges = [];
+    for (let i = 0n; i < count; i++) {
+      edges.push(origin | EDGE_BIT_LAYOUT.EDGE_FLAG_MASK | i << EDGE_BIT_LAYOUT.EDGE_INDEX_SHIFT);
+    }
+    return edges;
+  }
+}
+function getDirectedEdgeLength(edgeId) {
+  validateDirectedEdge(edgeId);
+  const [p1, p2] = getDirectedEdgeBoundary(edgeId);
+  return geodesicDistance(p1, p2);
 }
 
 // src/network-metric.ts
@@ -1921,7 +2159,9 @@ var DispatchEngine = class {
           };
         }
       });
-      const resolved = (await Promise.all(routePromises)).filter((item) => item !== null);
+      const resolved = (await Promise.all(routePromises)).filter(
+        (item) => item !== null
+      );
       resolved.sort((a, b) => a.finalScore - b.finalScore);
       const culled = resolved.slice(0, maxResults);
       culled.forEach((item, index) => {
@@ -2010,13 +2250,211 @@ function hexDualToGeoJSON(id) {
   };
 }
 function cellsToGeoJSON(ids, mode = "triangle") {
-  const features = ids.map(
-    (id) => mode === "hexDual" ? hexDualToGeoJSON(id) : cellToGeoJSON(id)
-  );
+  const features = ids.map((id) => mode === "hexDual" ? hexDualToGeoJSON(id) : cellToGeoJSON(id));
   return {
     type: "FeatureCollection",
     features
   };
+}
+
+// src/grid-traversal.ts
+function cellDiskDistances(originId, radius) {
+  validateCellId(originId);
+  validateRadius(radius, MAX_CELL_RING_RADIUS);
+  const result = [[originId]];
+  if (radius === 0) return result;
+  const visited = /* @__PURE__ */ new Set([originId.toString()]);
+  let frontier = [originId];
+  for (let distance = 1; distance <= radius; distance++) {
+    const next = [];
+    for (const cell of frontier) {
+      for (const neighbour of getCellNeighbors(cell)) {
+        const key = neighbour.toString();
+        if (!visited.has(key)) {
+          visited.add(key);
+          next.push(neighbour);
+        }
+      }
+    }
+    result.push(next);
+    frontier = next;
+  }
+  return result;
+}
+function hexRingDistances(originId, radius) {
+  validateCellId(originId);
+  validateRadius(radius, MAX_HEX_RING_RADIUS);
+  const dual = getHexDual(originId);
+  const rootId = dual.id;
+  const result = [[rootId]];
+  if (radius === 0) return result;
+  const visited = /* @__PURE__ */ new Set([rootId.toString()]);
+  let frontier = [rootId];
+  for (let distance = 1; distance <= radius; distance++) {
+    const next = [];
+    for (const cell of frontier) {
+      for (const neighbour of getHexNeighbors(cell)) {
+        const key = neighbour.toString();
+        if (!visited.has(key)) {
+          visited.add(key);
+          next.push(neighbour);
+        }
+      }
+    }
+    result.push(next);
+    frontier = next;
+  }
+  return result;
+}
+function gridDistance(origin, destination, options) {
+  validateCellId(origin);
+  validateCellId(destination);
+  validateHomogeneousType(origin, destination);
+  validateSameResolution(origin, destination);
+  if (origin === destination) {
+    return 0;
+  }
+  const isDual = isDualCellId(origin);
+  const getNeighbors = isDual ? getHexNeighbors : getCellNeighbors;
+  const maxHops = options?.maxHops ?? 500;
+  const originKey = origin.toString();
+  const destKey = destination.toString();
+  const forwardDistances = /* @__PURE__ */ new Map([[originKey, 0]]);
+  const backwardDistances = /* @__PURE__ */ new Map([[destKey, 0]]);
+  let forwardFrontier = [origin];
+  let backwardFrontier = [destination];
+  let forwardLevel = 0;
+  let backwardLevel = 0;
+  while (forwardFrontier.length > 0 && backwardFrontier.length > 0) {
+    if (forwardLevel + backwardLevel >= maxHops) {
+      throw new RangeError(
+        `Grid distance between cell 0x${origin.toString(16)} and 0x${destination.toString(16)} exceeds maximum permitted search budget (${maxHops} hops)`
+      );
+    }
+    if (forwardFrontier.length <= backwardFrontier.length) {
+      forwardLevel++;
+      const nextFrontier = [];
+      for (const curr of forwardFrontier) {
+        const d = forwardDistances.get(curr.toString());
+        for (const nbr of getNeighbors(curr)) {
+          const key = nbr.toString();
+          if (backwardDistances.has(key)) {
+            return d + 1 + backwardDistances.get(key);
+          }
+          if (!forwardDistances.has(key)) {
+            forwardDistances.set(key, d + 1);
+            nextFrontier.push(nbr);
+          }
+        }
+      }
+      forwardFrontier = nextFrontier;
+    } else {
+      backwardLevel++;
+      const nextFrontier = [];
+      for (const curr of backwardFrontier) {
+        const d = backwardDistances.get(curr.toString());
+        for (const nbr of getNeighbors(curr)) {
+          const key = nbr.toString();
+          if (forwardDistances.has(key)) {
+            return forwardDistances.get(key) + 1 + d;
+          }
+          if (!backwardDistances.has(key)) {
+            backwardDistances.set(key, d + 1);
+            nextFrontier.push(nbr);
+          }
+        }
+      }
+      backwardFrontier = nextFrontier;
+    }
+  }
+  throw new RangeError(
+    `No grid path found between cell 0x${origin.toString(16)} and 0x${destination.toString(16)}`
+  );
+}
+function gridPath(origin, destination, options) {
+  validateCellId(origin);
+  validateCellId(destination);
+  validateHomogeneousType(origin, destination);
+  validateSameResolution(origin, destination);
+  if (origin === destination) {
+    return [origin];
+  }
+  const isDual = isDualCellId(origin);
+  const getNeighbors = isDual ? getHexNeighbors : getCellNeighbors;
+  const maxHops = options?.maxHops ?? 500;
+  const originKey = origin.toString();
+  const destKey = destination.toString();
+  const forwardParents = /* @__PURE__ */ new Map([[originKey, null]]);
+  const backwardParents = /* @__PURE__ */ new Map([[destKey, null]]);
+  let forwardFrontier = [origin];
+  let backwardFrontier = [destination];
+  let forwardLevel = 0;
+  let backwardLevel = 0;
+  let meetingNodeA = null;
+  let meetingNodeB = null;
+  searchLoop: while (forwardFrontier.length > 0 && backwardFrontier.length > 0) {
+    if (forwardLevel + backwardLevel >= maxHops) {
+      throw new RangeError(
+        `Grid path between cell 0x${origin.toString(16)} and 0x${destination.toString(16)} exceeds maximum permitted search budget (${maxHops} hops)`
+      );
+    }
+    if (forwardFrontier.length <= backwardFrontier.length) {
+      forwardLevel++;
+      const nextFrontier = [];
+      for (const curr of forwardFrontier) {
+        for (const nbr of getNeighbors(curr)) {
+          const key = nbr.toString();
+          if (backwardParents.has(key)) {
+            meetingNodeA = curr;
+            meetingNodeB = nbr;
+            break searchLoop;
+          }
+          if (!forwardParents.has(key)) {
+            forwardParents.set(key, curr);
+            nextFrontier.push(nbr);
+          }
+        }
+      }
+      forwardFrontier = nextFrontier;
+    } else {
+      backwardLevel++;
+      const nextFrontier = [];
+      for (const curr of backwardFrontier) {
+        for (const nbr of getNeighbors(curr)) {
+          const key = nbr.toString();
+          if (forwardParents.has(key)) {
+            meetingNodeA = nbr;
+            meetingNodeB = curr;
+            break searchLoop;
+          }
+          if (!backwardParents.has(key)) {
+            backwardParents.set(key, curr);
+            nextFrontier.push(nbr);
+          }
+        }
+      }
+      backwardFrontier = nextFrontier;
+    }
+  }
+  if (meetingNodeA === null || meetingNodeB === null) {
+    throw new RangeError(
+      `No grid path found between cell 0x${origin.toString(16)} and 0x${destination.toString(16)}`
+    );
+  }
+  const pathForward = [];
+  let currA = meetingNodeA;
+  while (currA !== null) {
+    pathForward.push(currA);
+    currA = forwardParents.get(currA.toString()) ?? null;
+  }
+  pathForward.reverse();
+  const pathBackward = [];
+  let currB = meetingNodeB;
+  while (currB !== null) {
+    pathBackward.push(currB);
+    currB = backwardParents.get(currB.toString()) ?? null;
+  }
+  return [...pathForward, ...pathBackward];
 }
 
 // src/rasterization.ts
@@ -2228,7 +2666,9 @@ var TopologyRoutingProvider = class {
     }
     const cost = this.topology.estimateCost(fromPos, toPos);
     if (cost.durationSeconds === Infinity) {
-      throw new Error(`Unreachable: no connected road path between locations on version ${this.topology.version}`);
+      throw new Error(
+        `Unreachable: no connected road path between locations on version ${this.topology.version}`
+      );
     }
     const accessDist = geodesicDistance(origin, fromPos.coordinate);
     const egressDist = geodesicDistance(toPos.coordinate, destination);
@@ -2877,6 +3317,97 @@ var TriHex = class {
     return cellId;
   }
   /**
+   * Returns true if the cell is a dual Voronoi cell (Mode bit 53 is 1).
+   */
+  static isDualCell(id) {
+    return isDualCellId(id);
+  }
+  /**
+   * Returns true if the cell is a primal triangular cell (Mode bit 53 is 0).
+   */
+  static isPrimalCell(id) {
+    return isPrimalCellId(id);
+  }
+  /**
+   * Returns true if the cell is one of the 12 pentagonal Euler singularities in the dual Voronoi mesh.
+   */
+  static isPentagon(id) {
+    return isPentagon(id);
+  }
+  /**
+   * Returns the 12 canonical dual pentagonal cells at the given resolution.
+   */
+  static getPentagonCells(resolution) {
+    return getPentagonCells(resolution);
+  }
+  /**
+   * Extracts the resolution level (0 to 15) from a TriHexId.
+   */
+  static getCellResolution(id) {
+    return getCellResolution(id);
+  }
+  /**
+   * Extracts the icosahedron face index (0 to 19) from a TriHexId.
+   */
+  static getCellFace(id) {
+    return getCellFace(id);
+  }
+  /**
+   * Directly projects geographic coordinates to the enclosing spherical Voronoi dual cell.
+   */
+  static latLngToDualCell(lat, lng, resolution) {
+    return latLngToDualCell(lat, lng, resolution);
+  }
+  /**
+   * Returns the 3 spherical Voronoi dual cells corresponding to the 3 vertices of a primal triangle.
+   */
+  static primalToDualCells(id) {
+    return primalToDualCells(id);
+  }
+  /**
+   * Returns all incident primal triangular cells meeting at the vertex of a dual Voronoi cell.
+   * Returns 6 primal triangles for regular hexagons, and 5 for the 12 pentagonal singularities.
+   */
+  static dualToPrimalCells(id) {
+    return dualToPrimalCells(id);
+  }
+  /**
+   * Returns all outgoing canonical 63-bit directed edge IDs originating from a given cell.
+   */
+  static originToDirectedEdges(origin) {
+    return originToDirectedEdges(origin);
+  }
+  /**
+   * Returns the spherical great-circle length (in meters) of a directed edge boundary.
+   */
+  static getDirectedEdgeLength(edgeId) {
+    return getDirectedEdgeLength(edgeId);
+  }
+  /**
+   * Returns concentric ring shells of spherical Voronoi dual cells partitioned by graph distance.
+   */
+  static hexRingDistances(originId, radius) {
+    return hexRingDistances(originId, radius);
+  }
+  /**
+   * Returns concentric ring shells of primal triangular cells partitioned by graph distance.
+   */
+  static cellDiskDistances(originId, radius) {
+    return cellDiskDistances(originId, radius);
+  }
+  /**
+   * Computes the discrete topological grid distance (number of cell hops) between two cells.
+   */
+  static gridDistance(origin, destination, options) {
+    return gridDistance(origin, destination, options);
+  }
+  /**
+   * Computes the discrete shortest grid path of contiguous cells between origin and destination.
+   */
+  static gridPath(origin, destination, options) {
+    return gridPath(origin, destination, options);
+  }
+  /**
    * Creates an instance of the Multi-Tier Mobility Dispatch Engine
    */
   static createDispatchEngine(options) {
@@ -2910,6 +3441,7 @@ export {
   barycentricToMorton,
   bigIntReplacer,
   cellDisk,
+  cellDiskDistances,
   cellToBoundary,
   cellToChildren,
   cellToChildrenRange,
@@ -2925,6 +3457,7 @@ export {
   index_default as default,
   defaultTopologyRegistry,
   dotProduct,
+  dualToPrimalCells,
   effectiveDistance,
   evaluateCandidateRecall,
   faceBarycentricToVector3D,
@@ -2935,11 +3468,14 @@ export {
   getCanonicalVertex,
   getCellBoundary,
   getCellDisk,
+  getCellFace,
   getCellNeighbors,
+  getCellResolution,
   getDirectedEdge,
   getDirectedEdgeBoundary,
   getDirectedEdgeDestination,
   getDirectedEdgeDetails,
+  getDirectedEdgeLength,
   getDirectedEdgeOrigin,
   getDualBoundary,
   getDualDisk,
@@ -2947,26 +3483,35 @@ export {
   getHexDual,
   getHexDualBoundary,
   getHexNeighbors,
+  getPentagonCells,
   getResolutionCellRadius,
   getResolutionDualCells,
   getSpatialShard,
   getTopologyCluster,
+  gridDistance,
+  gridPath,
   hexDualToGeoJSON,
   hexRing,
+  hexRingDistances,
   inverseProjectFromFace,
   isDirectedEdge,
   isDualCellId,
+  isPentagon,
+  isPrimalCellId,
   isSameCluster,
   isValidCell,
   latLngToCell,
+  latLngToDualCell,
   lineStringToCells,
   mortonToCorners,
   normalize,
+  originToDirectedEdges,
   packDualCellId,
   packTriHexId,
   polygonToCells,
   polygonToCellsHierarchical,
   polygonToCompactedCells,
+  primalToDualCells,
   projectToFace,
   setTopologyCluster,
   slerp,
@@ -2977,8 +3522,10 @@ export {
   validateCellId,
   validateCoordinates,
   validateDirectedEdge,
+  validateHomogeneousType,
   validateRadius,
   validateResolution,
+  validateSameResolution,
   vector3DToGeo,
   withTopologyCluster
 };

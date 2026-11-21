@@ -7,8 +7,11 @@ exports.getDirectedEdgeOrigin = getDirectedEdgeOrigin;
 exports.getDirectedEdgeDestination = getDirectedEdgeDestination;
 exports.getDirectedEdgeBoundary = getDirectedEdgeBoundary;
 exports.getDirectedEdgeDetails = getDirectedEdgeDetails;
+exports.originToDirectedEdges = originToDirectedEdges;
+exports.getDirectedEdgeLength = getDirectedEdgeLength;
 const adjacency_1 = require("./adjacency");
 const hex_dual_1 = require("./hex-dual");
+const icosahedron_1 = require("./icosahedron");
 const triangle_quadtree_1 = require("./triangle-quadtree");
 const types_1 = require("./types");
 const validation_1 = require("./validation");
@@ -77,7 +80,7 @@ function getDirectedEdge(origin, destination) {
         if (index === -1) {
             throw new RangeError(`Cells 0x${origin.toString(16)} and 0x${destination.toString(16)} are not adjacent: destination is not an edge neighbor of origin`);
         }
-        return origin | types_1.EDGE_BIT_LAYOUT.EDGE_FLAG_MASK | (BigInt(index) << types_1.EDGE_BIT_LAYOUT.EDGE_INDEX_SHIFT);
+        return (origin | types_1.EDGE_BIT_LAYOUT.EDGE_FLAG_MASK | (BigInt(index) << types_1.EDGE_BIT_LAYOUT.EDGE_INDEX_SHIFT));
     }
     else {
         const dual = (0, hex_dual_1.getHexDual)(origin);
@@ -85,7 +88,7 @@ function getDirectedEdge(origin, destination) {
         if (index === -1) {
             throw new RangeError(`Dual cells 0x${origin.toString(16)} and 0x${destination.toString(16)} are not adjacent: destination is not a Voronoi neighbor of origin`);
         }
-        return origin | types_1.EDGE_BIT_LAYOUT.EDGE_FLAG_MASK | (BigInt(index) << types_1.EDGE_BIT_LAYOUT.EDGE_INDEX_SHIFT);
+        return (origin | types_1.EDGE_BIT_LAYOUT.EDGE_FLAG_MASK | (BigInt(index) << types_1.EDGE_BIT_LAYOUT.EDGE_INDEX_SHIFT));
     }
 }
 /**
@@ -170,4 +173,36 @@ function getDirectedEdgeDetails(edgeId) {
         isDual,
         boundary,
     };
+}
+/**
+ * Returns all outgoing canonical 63-bit directed edge IDs originating from a given cell.
+ * Returns 3 directed edges for primal triangles, 6 for regular hexagons, and 5 for pentagonal singularities.
+ */
+function originToDirectedEdges(origin) {
+    (0, validation_1.validateCellId)(origin);
+    const isDual = (0, hex_dual_1.isDualCellId)(origin);
+    if (!isDual) {
+        const edges = [];
+        for (let i = 0n; i < 3n; i++) {
+            edges.push(origin | types_1.EDGE_BIT_LAYOUT.EDGE_FLAG_MASK | (i << types_1.EDGE_BIT_LAYOUT.EDGE_INDEX_SHIFT));
+        }
+        return edges;
+    }
+    else {
+        const dual = (0, hex_dual_1.getHexDual)(origin);
+        const count = BigInt(dual.neighbors.length);
+        const edges = [];
+        for (let i = 0n; i < count; i++) {
+            edges.push(origin | types_1.EDGE_BIT_LAYOUT.EDGE_FLAG_MASK | (i << types_1.EDGE_BIT_LAYOUT.EDGE_INDEX_SHIFT));
+        }
+        return edges;
+    }
+}
+/**
+ * Returns the spherical great-circle length (in meters) of the shared boundary of a directed edge.
+ */
+function getDirectedEdgeLength(edgeId) {
+    validateDirectedEdge(edgeId);
+    const [p1, p2] = getDirectedEdgeBoundary(edgeId);
+    return (0, icosahedron_1.geodesicDistance)(p1, p2);
 }

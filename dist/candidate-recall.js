@@ -131,16 +131,16 @@ async function evaluateCandidateRecall(scenarioName, topology, drivers, pickup, 
 function createRiverBarrierTopology() {
     const graph = new topology_1.VersionedRoadGraph('river-barrier-v1');
     // South bank (Island)
-    graph.addNode('island_1', { lat: 6.450, lng: 3.420 });
+    graph.addNode('island_1', { lat: 6.45, lng: 3.42 });
     graph.addNode('island_2', { lat: 6.455, lng: 3.425 }); // Pickup
-    graph.addNode('island_3', { lat: 6.460, lng: 3.430 });
+    graph.addNode('island_3', { lat: 6.46, lng: 3.43 });
     // North bank (Mainland) - geodesically close across water
-    graph.addNode('mainland_1', { lat: 6.480, lng: 3.420 });
+    graph.addNode('mainland_1', { lat: 6.48, lng: 3.42 });
     graph.addNode('mainland_2', { lat: 6.485, lng: 3.425 });
-    graph.addNode('mainland_3', { lat: 6.490, lng: 3.430 });
+    graph.addNode('mainland_3', { lat: 6.49, lng: 3.43 });
     // Bridge 10 km to the west connecting the two banks
-    graph.addNode('bridge_south', { lat: 6.460, lng: 3.350 });
-    graph.addNode('bridge_north', { lat: 6.480, lng: 3.350 });
+    graph.addNode('bridge_south', { lat: 6.46, lng: 3.35 });
+    graph.addNode('bridge_north', { lat: 6.48, lng: 3.35 });
     // Island roads (Speed: 40 km/h)
     graph.addEdge('island_1', 'island_2', { freeFlowSpeedKmh: 40 });
     graph.addEdge('island_2', 'island_1', { freeFlowSpeedKmh: 40 });
@@ -170,10 +170,10 @@ function createRiverBarrierTopology() {
 function createHighwayTopology() {
     const graph = new topology_1.VersionedRoadGraph('highway-v1');
     // Highway corridor: nodes along expressway (100 km/h)
-    graph.addNode('hw_0', { lat: 6.500, lng: 3.300 });
-    graph.addNode('hw_1', { lat: 6.530, lng: 3.330 });
-    graph.addNode('hw_2', { lat: 6.560, lng: 3.360 });
-    graph.addNode('hw_3', { lat: 6.590, lng: 3.390 }); // Exit to pickup
+    graph.addNode('hw_0', { lat: 6.5, lng: 3.3 });
+    graph.addNode('hw_1', { lat: 6.53, lng: 3.33 });
+    graph.addNode('hw_2', { lat: 6.56, lng: 3.36 });
+    graph.addNode('hw_3', { lat: 6.59, lng: 3.39 }); // Exit to pickup
     graph.addEdge('hw_0', 'hw_1', { freeFlowSpeedKmh: 100 });
     graph.addEdge('hw_1', 'hw_2', { freeFlowSpeedKmh: 100 });
     graph.addEdge('hw_2', 'hw_3', { freeFlowSpeedKmh: 100 });

@@ -115,9 +115,7 @@ export function validateCoordinates(lat: number, lng: number): void {
     !Number.isFinite(lat) ||
     !Number.isFinite(lng)
   ) {
-    throw new TypeError(
-      `Coordinates must be finite numbers. Received lat=${lat}, lng=${lng}`
-    );
+    throw new TypeError(`Coordinates must be finite numbers. Received lat=${lat}, lng=${lng}`);
   }
 
   if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
@@ -156,6 +154,32 @@ export function validateRadius(radius: number, maxRadius = 15): void {
   if (radius > maxRadius) {
     throw new RangeError(
       `Radius ${radius} exceeds maximum permitted limit (${maxRadius}) to prevent event-loop starvation`
+    );
+  }
+}
+
+/**
+ * Validates that two cells share the exact same resolution.
+ */
+export function validateSameResolution(idA: TriHexId, idB: TriHexId): void {
+  const resA = Number((idA >> BIT_LAYOUT.RES_SHIFT) & 0x0fn);
+  const resB = Number((idB >> BIT_LAYOUT.RES_SHIFT) & 0x0fn);
+  if (resA !== resB) {
+    throw new RangeError(
+      `Resolution mismatch: cell 0x${idA.toString(16)} (res ${resA}) and cell 0x${idB.toString(16)} (res ${resB}) must have identical resolutions`
+    );
+  }
+}
+
+/**
+ * Validates that two cells are of the same structural type (both primal or both dual).
+ */
+export function validateHomogeneousType(idA: TriHexId, idB: TriHexId): void {
+  const isDualA = ((idA >> 53n) & 1n) === 1n;
+  const isDualB = ((idB >> 53n) & 1n) === 1n;
+  if (isDualA !== isDualB) {
+    throw new TypeError(
+      `Cannot perform operation between heterogeneous cell types: cell 0x${idA.toString(16)} is ${isDualA ? 'dual' : 'primal'}, but cell 0x${idB.toString(16)} is ${isDualB ? 'dual' : 'primal'}`
     );
   }
 }

@@ -18,10 +18,16 @@ const validation_1 = require("./validation");
  * Performs strict validation and rejects invalid inputs without masking.
  */
 function packTriHexId(face, resolution, morton, _dualSector = 0, _topoCluster = 0) {
-    if (typeof face !== 'number' || !Number.isInteger(face) || face < 0 || face >= types_1.BIT_LAYOUT.TOTAL_FACES) {
+    if (typeof face !== 'number' ||
+        !Number.isInteger(face) ||
+        face < 0 ||
+        face >= types_1.BIT_LAYOUT.TOTAL_FACES) {
         throw new RangeError(`Face ${face} must be an integer between 0 and ${types_1.BIT_LAYOUT.TOTAL_FACES - 1}`);
     }
-    if (typeof resolution !== 'number' || !Number.isInteger(resolution) || resolution < 0 || resolution > types_1.BIT_LAYOUT.MAX_RESOLUTION) {
+    if (typeof resolution !== 'number' ||
+        !Number.isInteger(resolution) ||
+        resolution < 0 ||
+        resolution > types_1.BIT_LAYOUT.MAX_RESOLUTION) {
         throw new RangeError(`Resolution ${resolution} must be an integer between 0 and ${types_1.BIT_LAYOUT.MAX_RESOLUTION}`);
     }
     if (typeof morton !== 'bigint') {
@@ -169,7 +175,7 @@ function cellToChildrenRange(id, targetResolution) {
  * Enumerates all immediate child cells at targetResolution (defaults to resolution + 1).
  */
 function cellToChildren(id, targetResolution) {
-    const { face, resolution } = unpackTriHexId(id);
+    const { resolution } = unpackTriHexId(id);
     const targetRes = targetResolution ?? resolution + 1;
     const range = cellToChildrenRange(id, targetRes);
     const children = [];

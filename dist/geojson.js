@@ -71,7 +71,7 @@ function hexDualToGeoJSON(id) {
  * suitable for rendering in Mapbox GL, Leaflet, or Kepler.gl.
  */
 function cellsToGeoJSON(ids, mode = 'triangle') {
-    const features = ids.map((id) => mode === 'hexDual' ? hexDualToGeoJSON(id) : cellToGeoJSON(id));
+    const features = ids.map((id) => (mode === 'hexDual' ? hexDualToGeoJSON(id) : cellToGeoJSON(id)));
     return {
         type: 'FeatureCollection',
         features,

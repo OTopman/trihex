@@ -1,15 +1,7 @@
 import { compactCells } from './compaction';
-import {
-  geoToVector3D,
-  projectToFace,
-  slerp
-} from './icosahedron';
+import { geoToVector3D, projectToFace, slerp } from './icosahedron';
 import { defaultTopologyRegistry, geodesicDistance } from './network-metric';
-import {
-  barycentricToMorton,
-  cellToBoundary,
-  packTriHexId
-} from './triangle-quadtree';
+import { barycentricToMorton, cellToBoundary, packTriHexId } from './triangle-quadtree';
 import { BIT_LAYOUT, GeoCoord, TriHexId } from './types';
 import { validateCoordinates, validateResolution } from './validation';
 
@@ -61,8 +53,7 @@ function isPointInRing(point: GeoCoord, ring: GeoCoord[]): boolean {
     const yj = normRing[j].lat;
 
     const intersect =
-      yi > point.lat !== yj > point.lat &&
-      pLng < ((xj - xi) * (point.lat - yi)) / (yj - yi) + xi;
+      yi > point.lat !== yj > point.lat && pLng < ((xj - xi) * (point.lat - yi)) / (yj - yi) + xi;
 
     if (intersect) inside = !inside;
   }
@@ -245,7 +236,7 @@ export function polygonToCells(
   if (estimatedOps > maxCells) {
     throw new RangeError(
       `polygonToCells: Polygon bounding box covers too many potential cells (${estimatedOps.toLocaleString()}) at resolution ${resolution}. ` +
-      `Use a coarser resolution or partition the polygon.`
+        `Use a coarser resolution or partition the polygon.`
     );
   }
 
@@ -320,4 +311,3 @@ export function polygonToCompactedCells(
   const cells = polygonToCellsHierarchical(polygonInput, resolution, options);
   return compactCells(cells);
 }
-

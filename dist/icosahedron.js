@@ -21,11 +21,7 @@ function geoToVector3D(lat, lng) {
     const phi = lat * DEG2RAD;
     const lambda = lng * DEG2RAD;
     const cosPhi = Math.cos(phi);
-    return [
-        cosPhi * Math.cos(lambda),
-        cosPhi * Math.sin(lambda),
-        Math.sin(phi),
-    ];
+    return [cosPhi * Math.cos(lambda), cosPhi * Math.sin(lambda), Math.sin(phi)];
 }
 /**
  * Convert 3D Cartesian unit vector to Latitude and Longitude in degrees
@@ -52,11 +48,7 @@ function dotProduct(a, b) {
  * Compute cross product of two 3D vectors
  */
 function crossProduct(a, b) {
-    return [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ];
+    return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
 /**
  * Normalize a 3D vector to unit length
@@ -87,11 +79,7 @@ function slerp(v0, v1, t) {
     const sinTheta0 = Math.sin(theta0);
     const s0 = Math.cos(theta) - dot * (sinTheta / sinTheta0);
     const s1 = sinTheta / sinTheta0;
-    return [
-        s0 * v0[0] + s1 * v1[0],
-        s0 * v0[1] + s1 * v1[1],
-        s0 * v0[2] + s1 * v1[2],
-    ];
+    return [s0 * v0[0] + s1 * v1[0], s0 * v0[1] + s1 * v1[1], s0 * v0[2] + s1 * v1[2]];
 }
 /**
  * Calculate great-circle geodesic distance in meters between two GeoCoords (Haversine formula)

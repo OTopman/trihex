@@ -27,3 +27,12 @@ export declare function getDirectedEdgeBoundary(edgeId: TriHexEdgeId): [GeoCoord
  * Returns full metadata and boundary information for a directed edge.
  */
 export declare function getDirectedEdgeDetails(edgeId: TriHexEdgeId): TriHexDirectedEdge;
+/**
+ * Returns all outgoing canonical 63-bit directed edge IDs originating from a given cell.
+ * Returns 3 directed edges for primal triangles, 6 for regular hexagons, and 5 for pentagonal singularities.
+ */
+export declare function originToDirectedEdges(origin: TriHexId): TriHexEdgeId[];
+/**
+ * Returns the spherical great-circle length (in meters) of the shared boundary of a directed edge.
+ */
+export declare function getDirectedEdgeLength(edgeId: TriHexEdgeId): number;

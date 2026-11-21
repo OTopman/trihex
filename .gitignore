@@ -5,3 +5,6 @@ yarn-error.log*
 .DS_Store
 *.log
 .system_generated/
+coverage/
+docs/api/
+

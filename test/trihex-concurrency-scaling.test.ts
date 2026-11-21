@@ -13,13 +13,7 @@
 const Redis = require('ioredis');
 import * as assert from 'assert';
 import { monitorEventLoopDelay, performance } from 'perf_hooks';
-import {
-  DispatchEngine,
-  formatCellKey,
-  formatDriverKey,
-  MIGRATE_DRIVER_LUA,
-  TriHex
-} from '../src';
+import { DispatchEngine, formatCellKey, formatDriverKey, MIGRATE_DRIVER_LUA, TriHex } from '../src';
 
 const REDIS_NODES = [
   { host: '127.0.0.1', port: 7379 },
@@ -133,7 +127,11 @@ async function runConcurrencyScalingSuite() {
     assert.strictEqual(ok, false, `Reverse-order update v${v} must be rejected`);
   }
   pos = await engine.getDriverPosition(cityId, driverId, cell1);
-  assert.strictEqual(pos?.version, 50, 'Authoritative version must remain 50 after stale reverse updates');
+  assert.strictEqual(
+    pos?.version,
+    50,
+    'Authoritative version must remain 50 after stale reverse updates'
+  );
   console.log('  ✓ Reverse-order delivery (v49..v1): all rejected, version remained 50.');
 
   // 1C. Duplicate updates (v50 delivered 5 times)
@@ -178,9 +176,16 @@ async function runConcurrencyScalingSuite() {
   assert.strictEqual(pos?.version, 150, 'Authoritative state must be greatest version 150');
   const driversIn1 = await engine.getDriversInCell(cityId, cell1);
   const driversIn2 = await engine.getDriversInCell(cityId, cell2);
-  const totalCount = (driversIn1.includes(driverId) ? 1 : 0) + (driversIn2.includes(driverId) ? 1 : 0);
-  assert.strictEqual(totalCount, 1, 'Driver must belong to exactly one cell (no ghost duplication)');
-  console.log('  ✓ Concurrent shuffled delivery (100 simultaneous updates): reached authoritative v150 with 0 ghost cells.');
+  const totalCount =
+    (driversIn1.includes(driverId) ? 1 : 0) + (driversIn2.includes(driverId) ? 1 : 0);
+  assert.strictEqual(
+    totalCount,
+    1,
+    'Driver must belong to exactly one cell (no ghost duplication)'
+  );
+  console.log(
+    '  ✓ Concurrent shuffled delivery (100 simultaneous updates): reached authoritative v150 with 0 ghost cells.'
+  );
 
   // =========================================================================
   // SECTION 2: Complex Offline / Reconnect Race Scenarios (Req 13)
@@ -204,7 +209,11 @@ async function runConcurrencyScalingSuite() {
   // Step 2: OFFLINE v11
   const s2 = await engine.removeDriver(cityId, raceDriver, cell1, 11);
   assert.strictEqual(s2, true, 'OFFLINE v11 must succeed');
-  assert.strictEqual(await engine.getDriverPosition(cityId, raceDriver, cell1), null, 'Driver must be null after OFFLINE');
+  assert.strictEqual(
+    await engine.getDriverPosition(cityId, raceDriver, cell1),
+    null,
+    'Driver must be null after OFFLINE'
+  );
 
   // Step 3: STALE LOCATION v9 arrives (delayed packet from past)
   const s3 = await engine.updateDriverPosition({
@@ -218,7 +227,11 @@ async function runConcurrencyScalingSuite() {
     status: 'AVAILABLE',
   });
   assert.strictEqual(s3, false, 'STALE LOCATION v9 must be rejected');
-  assert.strictEqual(await engine.getDriverPosition(cityId, raceDriver, cell1), null, 'Driver must NOT resurrect on v9');
+  assert.strictEqual(
+    await engine.getDriverPosition(cityId, raceDriver, cell1),
+    null,
+    'Driver must NOT resurrect on v9'
+  );
 
   // Step 4: RECONNECT v10 arrives (equal/less than tombstone v11)
   const s4 = await engine.updateDriverPosition({
@@ -232,7 +245,11 @@ async function runConcurrencyScalingSuite() {
     status: 'AVAILABLE',
   });
   assert.strictEqual(s4, false, 'RECONNECT v10 <= tombstone v11 must be rejected');
-  assert.strictEqual(await engine.getDriverPosition(cityId, raceDriver, cell1), null, 'Driver must NOT resurrect on v10');
+  assert.strictEqual(
+    await engine.getDriverPosition(cityId, raceDriver, cell1),
+    null,
+    'Driver must NOT resurrect on v10'
+  );
 
   // Step 5: RECONNECT v12 arrives (newer than tombstone v11)
   const s5 = await engine.updateDriverPosition({
@@ -252,20 +269,34 @@ async function runConcurrencyScalingSuite() {
   // Step 6: DUPLICATE OFFLINE v11 arrives late
   const s6 = await engine.removeDriver(cityId, raceDriver, cell2, 11);
   assert.strictEqual(s6, false, 'DUPLICATE OFFLINE v11 <= v12 must be rejected');
-  assert.strictEqual((await engine.getDriverPosition(cityId, raceDriver, cell2))?.version, 12, 'Driver remains online at v12');
+  assert.strictEqual(
+    (await engine.getDriverPosition(cityId, raceDriver, cell2))?.version,
+    12,
+    'Driver remains online at v12'
+  );
 
   // Step 7: OFFLINE v13 arrives
   const s7 = await engine.removeDriver(cityId, raceDriver, cell2, 13);
   assert.strictEqual(s7, true, 'OFFLINE v13 > v12 must succeed');
-  assert.strictEqual(await engine.getDriverPosition(cityId, raceDriver, cell2), null, 'Driver is offline at v13');
-  console.log('  ✓ Verified full lifecycle: ONLINE v10 -> OFFLINE v11 -> STALE v9 -> RECONNECT v10 (rejected) -> RECONNECT v12 -> DUP OFFLINE v11 (rejected) -> OFFLINE v13.');
+  assert.strictEqual(
+    await engine.getDriverPosition(cityId, raceDriver, cell2),
+    null,
+    'Driver is offline at v13'
+  );
+  console.log(
+    '  ✓ Verified full lifecycle: ONLINE v10 -> OFFLINE v11 -> STALE v9 -> RECONNECT v10 (rejected) -> RECONNECT v12 -> DUP OFFLINE v11 (rejected) -> OFFLINE v13.'
+  );
 
   // =========================================================================
   // SECTION 3: Core-Only Multi-Worker Concurrency Benchmark (Req 11 & 14)
   // =========================================================================
   console.log('\n▶ Test 3: Core Spatial Index Concurrency Scaling (latLngToCell)');
-  console.log('Concurrency | Throughput (ops/s) | Scaling Eff. | p50 (µs) | p95 (µs) | p99 (µs) | Event-Loop Lag');
-  console.log('------------|--------------------|--------------|----------|----------|----------|----------------');
+  console.log(
+    'Concurrency | Throughput (ops/s) | Scaling Eff. | p50 (µs) | p95 (µs) | p99 (µs) | Event-Loop Lag'
+  );
+  console.log(
+    '------------|--------------------|--------------|----------|----------|----------|----------------'
+  );
 
   const concurrencyLevels = [1, 2, 4, 8, 16, 32, 64];
   const coreTaskCount = 20000;
@@ -275,8 +306,8 @@ async function runConcurrencyScalingSuite() {
     const loopMonitor = monitorEventLoopDelay({ resolution: 10 });
     loopMonitor.enable();
 
-    const memBefore = process.memoryUsage().heapUsed;
-    const cpuBefore = process.cpuUsage();
+    const _memBefore = process.memoryUsage().heapUsed;
+    const _cpuBefore = process.cpuUsage();
 
     const { durations, totalElapsedMs } = await runConcurrentPool(c, coreTaskCount, async (i) => {
       const lat = 37.7749 + (i % 500) * 0.001;
@@ -293,16 +324,18 @@ async function runConcurrencyScalingSuite() {
     const p50Us = (computePercentile(sortedDurations, 50) * 1000).toFixed(1);
     const p95Us = (computePercentile(sortedDurations, 95) * 1000).toFixed(1);
     const p99Us = (computePercentile(sortedDurations, 99) * 1000).toFixed(1);
-    const meanLagMs = Number.isFinite(loopMonitor.mean) ? `${(loopMonitor.mean / 1e6).toFixed(2)} ms` : '< 0.1 ms';
+    const meanLagMs = Number.isFinite(loopMonitor.mean)
+      ? `${(loopMonitor.mean / 1e6).toFixed(2)} ms`
+      : '< 0.1 ms';
 
     console.log(
       `${c.toString().padEnd(11)} | ` +
-      `${throughput.toLocaleString().padEnd(18)} | ` +
-      `${(scalingEff + '%').padEnd(12)} | ` +
-      `${p50Us.padEnd(8)} | ` +
-      `${p95Us.padEnd(8)} | ` +
-      `${p99Us.padEnd(8)} | ` +
-      `${meanLagMs}`
+        `${throughput.toLocaleString().padEnd(18)} | ` +
+        `${(scalingEff + '%').padEnd(12)} | ` +
+        `${p50Us.padEnd(8)} | ` +
+        `${p95Us.padEnd(8)} | ` +
+        `${p99Us.padEnd(8)} | ` +
+        `${meanLagMs}`
     );
   }
 
@@ -310,8 +343,12 @@ async function runConcurrencyScalingSuite() {
   // SECTION 4: In-Memory Dispatch Multi-Worker Concurrency Benchmark
   // =========================================================================
   console.log('\n▶ Test 4: In-Memory Mobility Dispatch Concurrency Scaling (updateDriverPosition)');
-  console.log('Concurrency | Throughput (ops/s) | Scaling Eff. | p50 (µs) | p95 (µs) | p99 (µs) | Event-Loop Lag');
-  console.log('------------|--------------------|--------------|----------|----------|----------|----------------');
+  console.log(
+    'Concurrency | Throughput (ops/s) | Scaling Eff. | p50 (µs) | p95 (µs) | p99 (µs) | Event-Loop Lag'
+  );
+  console.log(
+    '------------|--------------------|--------------|----------|----------|----------|----------------'
+  );
 
   const dispatchTaskCount = 20000;
   let baseDispatchThroughput = 0;
@@ -321,22 +358,26 @@ async function runConcurrencyScalingSuite() {
     const loopMonitor = monitorEventLoopDelay({ resolution: 10 });
     loopMonitor.enable();
 
-    const { durations, totalElapsedMs } = await runConcurrentPool(c, dispatchTaskCount, async (i) => {
-      const dId = `drv_bench_${i % 1000}`;
-      const lat = 40.7128 + (i % 100) * 0.001;
-      const lng = -74.0060 + (i % 100) * 0.001;
-      const cell = TriHex.latLngToCell(lat, lng, 9);
-      return dispatchEngine.updateDriverPosition({
-        driverId: dId,
-        cityId: 'nyc',
-        cellId: cell,
-        lat,
-        lng,
-        version: Math.floor(i / 1000) + 1,
-        updatedAt: Date.now(),
-        status: 'AVAILABLE',
-      });
-    });
+    const { durations, totalElapsedMs } = await runConcurrentPool(
+      c,
+      dispatchTaskCount,
+      async (i) => {
+        const dId = `drv_bench_${i % 1000}`;
+        const lat = 40.7128 + (i % 100) * 0.001;
+        const lng = -74.006 + (i % 100) * 0.001;
+        const cell = TriHex.latLngToCell(lat, lng, 9);
+        return dispatchEngine.updateDriverPosition({
+          driverId: dId,
+          cityId: 'nyc',
+          cellId: cell,
+          lat,
+          lng,
+          version: Math.floor(i / 1000) + 1,
+          updatedAt: Date.now(),
+          status: 'AVAILABLE',
+        });
+      }
+    );
 
     loopMonitor.disable();
     const sortedDurations = durations.slice().sort((a, b) => a - b);
@@ -347,16 +388,18 @@ async function runConcurrencyScalingSuite() {
     const p50Us = (computePercentile(sortedDurations, 50) * 1000).toFixed(1);
     const p95Us = (computePercentile(sortedDurations, 95) * 1000).toFixed(1);
     const p99Us = (computePercentile(sortedDurations, 99) * 1000).toFixed(1);
-    const meanLagMs = Number.isFinite(loopMonitor.mean) ? `${(loopMonitor.mean / 1e6).toFixed(2)} ms` : '< 0.1 ms';
+    const meanLagMs = Number.isFinite(loopMonitor.mean)
+      ? `${(loopMonitor.mean / 1e6).toFixed(2)} ms`
+      : '< 0.1 ms';
 
     console.log(
       `${c.toString().padEnd(11)} | ` +
-      `${throughput.toLocaleString().padEnd(18)} | ` +
-      `${(scalingEff + '%').padEnd(12)} | ` +
-      `${p50Us.padEnd(8)} | ` +
-      `${p95Us.padEnd(8)} | ` +
-      `${p99Us.padEnd(8)} | ` +
-      `${meanLagMs}`
+        `${throughput.toLocaleString().padEnd(18)} | ` +
+        `${(scalingEff + '%').padEnd(12)} | ` +
+        `${p50Us.padEnd(8)} | ` +
+        `${p95Us.padEnd(8)} | ` +
+        `${p99Us.padEnd(8)} | ` +
+        `${meanLagMs}`
     );
   }
 
@@ -368,13 +411,19 @@ async function runConcurrencyScalingSuite() {
   try {
     cluster = await createClusterClient();
     await cluster.cluster('INFO');
-  } catch (err: any) {
-    console.log('  ⚠️ Skipping Live Redis Cluster benchmark: Redis Cluster not reachable at 127.0.0.1:7379..7381');
+  } catch {
+    console.log(
+      '  ⚠️ Skipping Live Redis Cluster benchmark: Redis Cluster not reachable at 127.0.0.1:7379..7381'
+    );
   }
 
   if (cluster) {
-    console.log('Concurrency | Throughput (ops/s) | Scaling Eff. | p50 (ms) | p95 (ms) | p99 (ms) | Event-Loop Lag');
-    console.log('------------|--------------------|--------------|----------|----------|----------|----------------');
+    console.log(
+      'Concurrency | Throughput (ops/s) | Scaling Eff. | p50 (ms) | p95 (ms) | p99 (ms) | Event-Loop Lag'
+    );
+    console.log(
+      '------------|--------------------|--------------|----------|----------|----------|----------------'
+    );
 
     const redisTaskCount = 2000;
     const redisConcurrency = [1, 2, 4, 8, 16, 32];
@@ -384,25 +433,29 @@ async function runConcurrencyScalingSuite() {
       const loopMonitor = monitorEventLoopDelay({ resolution: 10 });
       loopMonitor.enable();
 
-      const { durations, totalElapsedMs } = await runConcurrentPool(c, redisTaskCount, async (i) => {
-        const dId = `drv_redis_${i % 200}`;
-        const lat = 40.7128 + (i % 20) * 0.005;
-        const lng = -74.0060 + (i % 20) * 0.005;
-        const cell = TriHex.latLngToCell(lat, lng, 7);
-        const cellKey = formatCellKey('nyc', cell);
-        const driverKey = formatDriverKey('nyc', dId, cell);
-        const payload = JSON.stringify({
-          driverId: dId,
-          cityId: 'nyc',
-          cellId: cell.toString(),
-          cellKey,
-          lat,
-          lng,
-          version: i + 1,
-        });
+      const { durations, totalElapsedMs } = await runConcurrentPool(
+        c,
+        redisTaskCount,
+        async (i) => {
+          const dId = `drv_redis_${i % 200}`;
+          const lat = 40.7128 + (i % 20) * 0.005;
+          const lng = -74.006 + (i % 20) * 0.005;
+          const cell = TriHex.latLngToCell(lat, lng, 7);
+          const cellKey = formatCellKey('nyc', cell);
+          const driverKey = formatDriverKey('nyc', dId, cell);
+          const payload = JSON.stringify({
+            driverId: dId,
+            cityId: 'nyc',
+            cellId: cell.toString(),
+            cellKey,
+            lat,
+            lng,
+            version: i + 1,
+          });
 
-        return cluster.eval(MIGRATE_DRIVER_LUA, 2, cellKey, driverKey, dId, 300, 60, payload);
-      });
+          return cluster.eval(MIGRATE_DRIVER_LUA, 2, cellKey, driverKey, dId, 300, 60, payload);
+        }
+      );
 
       loopMonitor.disable();
       const sortedDurations = durations.slice().sort((a, b) => a - b);
@@ -417,12 +470,12 @@ async function runConcurrencyScalingSuite() {
 
       console.log(
         `${c.toString().padEnd(11)} | ` +
-        `${throughput.toLocaleString().padEnd(18)} | ` +
-        `${(scalingEff + '%').padEnd(12)} | ` +
-        `${p50Ms.padEnd(8)} | ` +
-        `${p95Ms.padEnd(8)} | ` +
-        `${p99Ms.padEnd(8)} | ` +
-        `${meanLagMs} ms`
+          `${throughput.toLocaleString().padEnd(18)} | ` +
+          `${(scalingEff + '%').padEnd(12)} | ` +
+          `${p50Ms.padEnd(8)} | ` +
+          `${p95Ms.padEnd(8)} | ` +
+          `${p99Ms.padEnd(8)} | ` +
+          `${meanLagMs} ms`
       );
     }
     await cluster.quit();
@@ -436,9 +489,15 @@ async function runConcurrencyScalingSuite() {
   console.log('  * Platform / Arch:     ' + process.platform + ' / ' + process.arch);
   console.log('  * Single-process Core: ~' + baseCoreThroughput.toLocaleString() + ' ops/sec');
   console.log('  * In-Memory Dispatch:  ~' + baseDispatchThroughput.toLocaleString() + ' ops/sec');
-  console.log('  * AUDIT DISCLOSURE:    Prior "1M updates/sec" claim was an extrapolated capacity model.');
-  console.log('  * EMPIRICAL STATUS:    Single-process Node.js achieves ~140k-200k updates/sec (in-memory) and ~2.5k-10k ops/sec (over network Redis Cluster).');
-  console.log('  * MULTI-PROCESS MODEL: Reaching 1,000,000 updates/sec requires horizontal scaling across ~7-10 independent worker processes or Kubernetes pods with pipelined Redis connections.');
+  console.log(
+    '  * AUDIT DISCLOSURE:    Prior "1M updates/sec" claim was an extrapolated capacity model.'
+  );
+  console.log(
+    '  * EMPIRICAL STATUS:    Single-process Node.js achieves ~140k-200k updates/sec (in-memory) and ~2.5k-10k ops/sec (over network Redis Cluster).'
+  );
+  console.log(
+    '  * MULTI-PROCESS MODEL: Reaching 1,000,000 updates/sec requires horizontal scaling across ~7-10 independent worker processes or Kubernetes pods with pipelined Redis connections.'
+  );
 
   console.log('\n🏆 CONCURRENCY & SCALING HARNESS COMPLETED SUCCESSFULLY!\n');
 }

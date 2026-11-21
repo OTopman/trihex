@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.getDualBoundary = exports.getDualDisk = exports.getDualNeighbors = exports.MAX_HEX_RING_RADIUS = exports.MAX_CELL_RING_RADIUS = exports.getCellNeighbors = exports.cellDisk = void 0;
 exports.packDualCellId = packDualCellId;
 exports.isDualCellId = isDualCellId;
+exports.isPrimalCellId = isPrimalCellId;
 exports.unpackDualCellId = unpackDualCellId;
 exports.getCanonicalVertex = getCanonicalVertex;
 exports.getResolutionDualCells = getResolutionDualCells;
@@ -10,6 +11,13 @@ exports.getHexDual = getHexDual;
 exports.getHexNeighbors = getHexNeighbors;
 exports.getHexDualBoundary = getHexDualBoundary;
 exports.hexRing = hexRing;
+exports.isPentagon = isPentagon;
+exports.getPentagonCells = getPentagonCells;
+exports.getCellResolution = getCellResolution;
+exports.getCellFace = getCellFace;
+exports.latLngToDualCell = latLngToDualCell;
+exports.primalToDualCells = primalToDualCells;
+exports.dualToPrimalCells = dualToPrimalCells;
 const constants_1 = require("./constants");
 const icosahedron_1 = require("./icosahedron");
 const triangle_quadtree_1 = require("./triangle-quadtree");
@@ -42,6 +50,12 @@ function packDualCellId(face, resolution, I, J) {
  */
 function isDualCellId(id) {
     return ((id >> 53n) & 1n) === 1n;
+}
+/**
+ * Returns true if the given TriHexId represents a primal triangular cell.
+ */
+function isPrimalCellId(id) {
+    return !isDualCellId(id);
 }
 /**
  * Decodes a dual Voronoi cell ID into its canonical components.
@@ -280,7 +294,11 @@ function getCircumcentersForVertex(face, resolution, I, J) {
         }
     };
     if (isC0 || isC1 || isC2) {
-        const icoV = isC0 ? constants_1.ICOSAHEDRON_FACES[face][0] : isC1 ? constants_1.ICOSAHEDRON_FACES[face][1] : constants_1.ICOSAHEDRON_FACES[face][2];
+        const icoV = isC0
+            ? constants_1.ICOSAHEDRON_FACES[face][0]
+            : isC1
+                ? constants_1.ICOSAHEDRON_FACES[face][1]
+                : constants_1.ICOSAHEDRON_FACES[face][2];
         const meetingFaces = constants_1.VERTEX_FACES[icoV];
         for (const f of meetingFaces) {
             const [v0, v1] = constants_1.ICOSAHEDRON_FACES[f];
@@ -379,7 +397,11 @@ function getNeighborVertices(face, resolution, I, J) {
     const isC1 = I === N && J === 0;
     const isC2 = I === 0 && J === N;
     if (isC0 || isC1 || isC2) {
-        const icoV = isC0 ? constants_1.ICOSAHEDRON_FACES[face][0] : isC1 ? constants_1.ICOSAHEDRON_FACES[face][1] : constants_1.ICOSAHEDRON_FACES[face][2];
+        const icoV = isC0
+            ? constants_1.ICOSAHEDRON_FACES[face][0]
+            : isC1
+                ? constants_1.ICOSAHEDRON_FACES[face][1]
+                : constants_1.ICOSAHEDRON_FACES[face][2];
         const meetingFaces = constants_1.VERTEX_FACES[icoV];
         const neighbors = [];
         for (const f of meetingFaces) {
@@ -479,7 +501,7 @@ function getNeighborVertices(face, resolution, I, J) {
  * Orders a set of spherical circumcenters cyclically around a center unit normal.
  */
 function orderCyclic(center, points) {
-    let ref = Math.abs(center[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
+    const ref = Math.abs(center[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0];
     const d = (0, icosahedron_1.dotProduct)(ref, center);
     const u = [ref[0] - d * center[0], ref[1] - d * center[1], ref[2] - d * center[2]];
     const uLen = Math.hypot(u[0], u[1], u[2]);
@@ -614,3 +636,230 @@ exports.getDualDisk = hexRing;
  * (6 vertices for regular hexagons, 5 vertices for pentagonal Euler singularities).
  */
 exports.getDualBoundary = getHexDualBoundary;
+/**
+ * Returns true if the given cell ID represents one of the 12 pentagonal Euler singularities.
+ */
+function isPentagon(id) {
+    if (!isDualCellId(id))
+        return false;
+    (0, validation_1.validateCellId)(id);
+    const { face, resolution, I, J } = unpackDualCellId(id);
+    const can = getCanonicalVertex(face, resolution, I, J);
+    return can.isCorner;
+}
+/**
+ * Returns the 12 canonical dual cell IDs corresponding to the 12 icosahedral vertices at the given resolution.
+ */
+function getPentagonCells(resolution) {
+    (0, validation_1.validateResolution)(resolution);
+    const N = 1 << resolution;
+    const pentagons = [];
+    const seen = new Set();
+    for (let icoV = 0; icoV < 12; icoV++) {
+        const meetingFaces = constants_1.VERTEX_FACES[icoV];
+        const canFace = Math.min(...meetingFaces);
+        const [v0, v1] = constants_1.ICOSAHEDRON_FACES[canFace];
+        let canI = 0;
+        let canJ = 0;
+        if (v0 === icoV) {
+            canI = 0;
+            canJ = 0;
+        }
+        else if (v1 === icoV) {
+            canI = N;
+            canJ = 0;
+        }
+        else {
+            canI = 0;
+            canJ = N;
+        }
+        const id = packDualCellId(canFace, resolution, canI, canJ);
+        const key = id.toString();
+        if (!seen.has(key)) {
+            seen.add(key);
+            pentagons.push(id);
+        }
+    }
+    return pentagons;
+}
+/**
+ * Extracts the resolution level (0 to 15) from any valid TriHexId.
+ */
+function getCellResolution(id) {
+    (0, validation_1.validateCellId)(id);
+    return Number((id >> types_1.BIT_LAYOUT.RES_SHIFT) & 0x0fn);
+}
+/**
+ * Extracts the icosahedron face index (0 to 19) from any valid TriHexId.
+ */
+function getCellFace(id) {
+    (0, validation_1.validateCellId)(id);
+    return Number((id >> types_1.BIT_LAYOUT.FACE_SHIFT) & 0x1fn);
+}
+/**
+ * Directly projects geographic coordinates (lat, lng) to the enclosing spherical Voronoi dual cell.
+ */
+function latLngToDualCell(lat, lng, resolution) {
+    (0, validation_1.validateCoordinates)(lat, lng);
+    (0, validation_1.validateResolution)(resolution);
+    const P = (0, icosahedron_1.geoToVector3D)(lat, lng);
+    const proj = (0, icosahedron_1.projectToFace)(P);
+    const { morton } = (0, triangle_quadtree_1.barycentricToMorton)(proj.u, proj.v, resolution);
+    const corners = (0, triangle_quadtree_1.mortonToCorners)(morton, resolution);
+    const N = 1 << resolution;
+    let bestCorner = corners[0];
+    let maxDot = -Infinity;
+    for (const [cu, cv] of corners) {
+        const geo = (0, icosahedron_1.inverseProjectFromFace)(proj.face, cu, cv);
+        const vec = (0, icosahedron_1.geoToVector3D)(geo.lat, geo.lng);
+        const dot = (0, icosahedron_1.dotProduct)(P, vec);
+        if (dot > maxDot) {
+            maxDot = dot;
+            bestCorner = [cu, cv];
+        }
+    }
+    const I = Math.round(bestCorner[0] * N);
+    const J = Math.round(bestCorner[1] * N);
+    const can = getCanonicalVertex(proj.face, resolution, I, J);
+    return packDualCellId(can.face, resolution, can.I, can.J);
+}
+/**
+ * Returns the three spherical Voronoi dual cells corresponding to the three vertices of a primal triangle.
+ */
+function primalToDualCells(id) {
+    if (isDualCellId(id)) {
+        throw new TypeError(`Expected primal triangle cell ID, received dual Voronoi cell ID 0x${id.toString(16)}`);
+    }
+    (0, validation_1.validateCellId)(id);
+    const { face, resolution, morton } = (0, triangle_quadtree_1.unpackTriHexId)(id);
+    const corners = (0, triangle_quadtree_1.mortonToCorners)(morton, resolution);
+    const N = 1 << resolution;
+    const dualCells = corners.map(([cu, cv]) => {
+        const I = Math.round(cu * N);
+        const J = Math.round(cv * N);
+        const can = getCanonicalVertex(face, resolution, I, J);
+        return packDualCellId(can.face, resolution, can.I, can.J);
+    });
+    return [dualCells[0], dualCells[1], dualCells[2]];
+}
+/**
+ * Returns all incident primal triangular cells meeting at the vertex of a dual Voronoi cell.
+ * Returns 6 primal triangles for regular hexagons, and 5 for the 12 pentagonal singularities.
+ */
+function dualToPrimalCells(id) {
+    if (!isDualCellId(id)) {
+        throw new TypeError(`Expected dual Voronoi cell ID, received primal triangle cell ID 0x${id.toString(16)}`);
+    }
+    (0, validation_1.validateCellId)(id);
+    const { face, resolution, I, J } = unpackDualCellId(id);
+    const can = getCanonicalVertex(face, resolution, I, J);
+    const N = 1 << resolution;
+    const isC0 = can.I === 0 && can.J === 0;
+    const isC1 = can.I === N && can.J === 0;
+    const isC2 = can.I === 0 && can.J === N;
+    const triangles = [];
+    const seen = new Set();
+    const addPrimalCell = (f, u, v) => {
+        const { morton } = (0, triangle_quadtree_1.barycentricToMorton)(u, v, resolution);
+        const cellId = (0, triangle_quadtree_1.packTriHexId)(f, resolution, morton);
+        const key = cellId.toString();
+        if (!seen.has(key)) {
+            seen.add(key);
+            triangles.push(cellId);
+        }
+    };
+    if (isC0 || isC1 || isC2) {
+        const icoV = isC0
+            ? constants_1.ICOSAHEDRON_FACES[can.face][0]
+            : isC1
+                ? constants_1.ICOSAHEDRON_FACES[can.face][1]
+                : constants_1.ICOSAHEDRON_FACES[can.face][2];
+        const meetingFaces = constants_1.VERTEX_FACES[icoV];
+        for (const f of meetingFaces) {
+            const [v0, v1] = constants_1.ICOSAHEDRON_FACES[f];
+            let u = 0;
+            let v = 0;
+            if (v0 === icoV) {
+                u = 1 / (3 * N);
+                v = 1 / (3 * N);
+            }
+            else if (v1 === icoV) {
+                u = 1 - 2 / (3 * N);
+                v = 1 / (3 * N);
+            }
+            else {
+                u = 1 / (3 * N);
+                v = 1 - 2 / (3 * N);
+            }
+            addPrimalCell(f, u, v);
+        }
+        return triangles;
+    }
+    for (const t of getFaceTrianglesTouching(N, can.I, can.J)) {
+        addPrimalCell(can.face, t.u, t.v);
+    }
+    if (can.J === 0) {
+        const [nF, nE] = constants_1.FACE_EDGE_NEIGHBORS[can.face][0];
+        const s = N - can.I;
+        let u = 0;
+        let v = 0;
+        if (nE === 0) {
+            u = s;
+            v = 0;
+        }
+        else if (nE === 1) {
+            u = N - s;
+            v = s;
+        }
+        else {
+            u = 0;
+            v = N - s;
+        }
+        for (const t of getFaceTrianglesTouching(N, u, v)) {
+            addPrimalCell(nF, t.u, t.v);
+        }
+    }
+    else if (can.I + can.J === N) {
+        const [nF, nE] = constants_1.FACE_EDGE_NEIGHBORS[can.face][1];
+        const s = N - can.J;
+        let u = 0;
+        let v = 0;
+        if (nE === 0) {
+            u = s;
+            v = 0;
+        }
+        else if (nE === 1) {
+            u = N - s;
+            v = s;
+        }
+        else {
+            u = 0;
+            v = N - s;
+        }
+        for (const t of getFaceTrianglesTouching(N, u, v)) {
+            addPrimalCell(nF, t.u, t.v);
+        }
+    }
+    else if (can.I === 0) {
+        const [nF, nE] = constants_1.FACE_EDGE_NEIGHBORS[can.face][2];
+        const s = can.J;
+        let u = 0;
+        let v = 0;
+        if (nE === 0) {
+            u = s;
+            v = 0;
+        }
+        else if (nE === 1) {
+            u = N - s;
+            v = s;
+        }
+        else {
+            u = 0;
+            v = N - s;
+        }
+        for (const t of getFaceTrianglesTouching(N, u, v)) {
+            addPrimalCell(nF, t.u, t.v);
+        }
+    }
+    return triangles;
+}

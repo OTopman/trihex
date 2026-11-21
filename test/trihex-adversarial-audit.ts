@@ -4,7 +4,7 @@ import {
   geoToVector3D,
   inverseProjectFromFace,
   projectToFace,
-  TriHex
+  TriHex,
 } from '../src/index';
 
 import { ICOSAHEDRON_VERTICES } from '../src/constants';
@@ -31,8 +31,8 @@ async function runAdversarialAudit() {
 
   for (let i = 0; i < N; i++) {
     // Stratified random global points
-    const lat = (Math.random() * 180) - 90;
-    const lng = (Math.random() * 360) - 180;
+    const lat = Math.random() * 180 - 90;
+    const lng = Math.random() * 360 - 180;
 
     const vec = geoToVector3D(lat, lng);
     const proj = projectToFace(vec);
@@ -60,7 +60,9 @@ async function runAdversarialAudit() {
   console.log(`  ✓ Median Geodesic Error:                ${(medianError * 1000).toFixed(4)} mm`);
   console.log(`  ✓ p95 Geodesic Error:                   ${(p95Error * 1000).toFixed(4)} mm`);
   console.log(`  ✓ p99 Geodesic Error:                   ${(p99Error * 1000).toFixed(4)} mm`);
-  console.log(`  ✓ Maximum Recorded Error:               ${(maxError * 1000).toFixed(4)} mm at (${worstCoord.lat.toFixed(4)}, ${worstCoord.lng.toFixed(4)})`);
+  console.log(
+    `  ✓ Maximum Recorded Error:               ${(maxError * 1000).toFixed(4)} mm at (${worstCoord.lat.toFixed(4)}, ${worstCoord.lng.toFixed(4)})`
+  );
   assert(maxError < 0.05, `Max error must be < 50mm (sub-millimeter precision). Got: ${maxError}m`);
 
   // =========================================================================
@@ -85,7 +87,9 @@ async function runAdversarialAudit() {
     const distToVertex = TriHex.geodesicDistance({ lat: uLat, lng: uLng }, centroid);
     assert(distToVertex < 20_000, `Centroid at vertex ${vi} drifted: ${distToVertex}m`);
   }
-  console.log(`  ✓ Evaluated all 12 icosahedral vertices: ${12 - vertexSingularities}/12 produced 3 valid edge neighbours.`);
+  console.log(
+    `  ✓ Evaluated all 12 icosahedral vertices: ${12 - vertexSingularities}/12 produced 3 valid edge neighbours.`
+  );
 
   // =========================================================================
   // 3. EXACT 1:4 SUBDIVISION PROPERTY PROOFS
@@ -99,7 +103,10 @@ async function runAdversarialAudit() {
       const childRange = TriHex.cellToChildrenRange(parentId, res + 1);
 
       // Verify exactly 4 consecutive child cells
-      assert(childRange.end - childRange.start + 1n === 4n, 'Parent must have exactly 4 children at res + 1');
+      assert(
+        childRange.end - childRange.start + 1n === 4n,
+        'Parent must have exactly 4 children at res + 1'
+      );
 
       for (let childId = childRange.start; childId <= childRange.end; childId++) {
         const computedParent = TriHex.cellToParent(childId, res);
@@ -110,7 +117,9 @@ async function runAdversarialAudit() {
       }
     }
   }
-  console.log('  ✓ Verified 100% deterministic parent-child reversibility: parent(child) === parent for all resolutions.');
+  console.log(
+    '  ✓ Verified 100% deterministic parent-child reversibility: parent(child) === parent for all resolutions.'
+  );
 
   // =========================================================================
   // 4. RIDE-HAILING ADVERSARIAL SCENARIOS (REAL-WORLD MOBILITY SIMULATION)
@@ -120,7 +129,7 @@ async function runAdversarialAudit() {
   // Scenario A: Highway barrier separation (Third Mainland Bridge corridor, Lagos)
   console.log('  Scenario A: Highway/Waterway barrier separation (Lagos Island vs Lagos Mainland)');
   const lagosIslandCoord = { lat: 6.4549, lng: 3.4246 }; // Lagos Island
-  const lagosMainlandCoord = { lat: 6.4950, lng: 3.3850 }; // Ebute Metta / Mainland
+  const lagosMainlandCoord = { lat: 6.495, lng: 3.385 }; // Ebute Metta / Mainland
   const cellIsland = TriHex.latLngToCell(lagosIslandCoord.lat, lagosIslandCoord.lng, 9);
   const cellMainland = TriHex.latLngToCell(lagosMainlandCoord.lat, lagosMainlandCoord.lng, 9);
 
@@ -136,7 +145,9 @@ async function runAdversarialAudit() {
     Math.abs(effDist - (centroidDist + 3000)) < 1e-3,
     'Effective distance across disconnected clusters must equal centroid distance + 3km barrier detour penalty'
   );
-  console.log(`    ✓ Centroid Geodesic Distance: ${centroidDist.toFixed(0)}m -> Barrier-penalized Effective Distance: ${effDist.toFixed(0)}m`);
+  console.log(
+    `    ✓ Centroid Geodesic Distance: ${centroidDist.toFixed(0)}m -> Barrier-penalized Effective Distance: ${effDist.toFixed(0)}m`
+  );
 
   // Scenario B: High-speed driver skipping 4 cells between location updates
   console.log('  Scenario B: High-speed driver skipping 4 cells between location pings');
@@ -149,7 +160,7 @@ async function runAdversarialAudit() {
 
   const originCell = TriHex.latLngToCell(6.4281, 3.4219, 10);
   // Driver moves 1.2km north (at 120km/h highway speed over 30s)
-  const destCell = TriHex.latLngToCell(6.4390, 3.4219, 10);
+  const destCell = TriHex.latLngToCell(6.439, 3.4219, 10);
 
   // Initial update
   await dispatch.updateDriverPosition({
@@ -166,7 +177,7 @@ async function runAdversarialAudit() {
   await dispatch.updateDriverPosition(
     {
       driverId: 'drv_highway_1',
-      lat: 6.4390,
+      lat: 6.439,
       lng: 3.4219,
       cellId: destCell,
       cityId,
@@ -197,7 +208,9 @@ async function runAdversarialAudit() {
   }
   const t1 = process.hrtime.bigint();
   const writeDurationMs = Number(t1 - t0) / 1_000_000;
-  console.log(`    ✓ Ingested 1,000 driver positions in hot cell in ${writeDurationMs.toFixed(2)}ms (${(1000 / (writeDurationMs / 1000)).toFixed(0)} updates/sec)`);
+  console.log(
+    `    ✓ Ingested 1,000 driver positions in hot cell in ${writeDurationMs.toFixed(2)}ms (${(1000 / (writeDurationMs / 1000)).toFixed(0)} updates/sec)`
+  );
 
   // Query candidates at hot cell with 1,000 drivers
   const q0 = process.hrtime.bigint();
@@ -212,7 +225,9 @@ async function runAdversarialAudit() {
   const q1 = process.hrtime.bigint();
   const queryDurationMs = Number(q1 - q0) / 1_000_000;
   assert(candidates.length === 5, 'Must return exactly top 5 candidates');
-  console.log(`    ✓ Queried and culled 1,000 hotspot candidates down to top 5 in ${queryDurationMs.toFixed(2)}ms`);
+  console.log(
+    `    ✓ Queried and culled 1,000 hotspot candidates down to top 5 in ${queryDurationMs.toFixed(2)}ms`
+  );
 
   console.log('\n🏆 ALL ADVERSARIAL AUDIT AND PROPERTY SUITES COMPLETED WITH 100% FIDELITY!\n');
 }

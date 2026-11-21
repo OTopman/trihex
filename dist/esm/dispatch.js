@@ -83,14 +83,22 @@ var FACE_EDGE_NEIGHBORS = (() => {
   const neighbors = Array.from({ length: 20 }, () => []);
   for (let f = 0; f < 20; f++) {
     const [v0, v1, v2] = ICOSAHEDRON_FACES[f];
-    const fEdges = [[v0, v1], [v1, v2], [v2, v0]];
+    const fEdges = [
+      [v0, v1],
+      [v1, v2],
+      [v2, v0]
+    ];
     for (let e = 0; e < 3; e++) {
       const [a, b] = fEdges[e];
       let matched = false;
       for (let f2 = 0; f2 < 20; f2++) {
         if (f === f2) continue;
         const [u0, u1, u2] = ICOSAHEDRON_FACES[f2];
-        const f2Edges = [[u0, u1], [u1, u2], [u2, u0]];
+        const f2Edges = [
+          [u0, u1],
+          [u1, u2],
+          [u2, u0]
+        ];
         for (let e2 = 0; e2 < 3; e2++) {
           const [c, d] = f2Edges[e2];
           if (a === d && b === c) {
@@ -102,7 +110,9 @@ var FACE_EDGE_NEIGHBORS = (() => {
         if (matched) break;
       }
       if (!matched) {
-        throw new Error(`Icosahedron seam topology error: no matching edge for face ${f} edge ${e}`);
+        throw new Error(
+          `Icosahedron seam topology error: no matching edge for face ${f} edge ${e}`
+        );
       }
     }
   }
@@ -267,9 +277,7 @@ function validateCellId(id) {
 }
 function validateCoordinates(lat, lng) {
   if (typeof lat !== "number" || typeof lng !== "number" || !Number.isFinite(lat) || !Number.isFinite(lng)) {
-    throw new TypeError(
-      `Coordinates must be finite numbers. Received lat=${lat}, lng=${lng}`
-    );
+    throw new TypeError(`Coordinates must be finite numbers. Received lat=${lat}, lng=${lng}`);
   }
   if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
     throw new RangeError(
@@ -301,17 +309,23 @@ function validateRadius(radius, maxRadius = 15) {
 // src/triangle-quadtree.ts
 function packTriHexId(face, resolution, morton, _dualSector = 0, _topoCluster = 0) {
   if (typeof face !== "number" || !Number.isInteger(face) || face < 0 || face >= BIT_LAYOUT.TOTAL_FACES) {
-    throw new RangeError(`Face ${face} must be an integer between 0 and ${BIT_LAYOUT.TOTAL_FACES - 1}`);
+    throw new RangeError(
+      `Face ${face} must be an integer between 0 and ${BIT_LAYOUT.TOTAL_FACES - 1}`
+    );
   }
   if (typeof resolution !== "number" || !Number.isInteger(resolution) || resolution < 0 || resolution > BIT_LAYOUT.MAX_RESOLUTION) {
-    throw new RangeError(`Resolution ${resolution} must be an integer between 0 and ${BIT_LAYOUT.MAX_RESOLUTION}`);
+    throw new RangeError(
+      `Resolution ${resolution} must be an integer between 0 and ${BIT_LAYOUT.MAX_RESOLUTION}`
+    );
   }
   if (typeof morton !== "bigint") {
     throw new TypeError(`Morton code must be a BigInt, received ${typeof morton}`);
   }
   const maxMorton = resolution === 0 ? 0n : (1n << BigInt(resolution * 2)) - 1n;
   if (morton < 0n || morton > maxMorton) {
-    throw new RangeError(`Morton code ${morton} is invalid for resolution ${resolution} (must be in [0, ${maxMorton}])`);
+    throw new RangeError(
+      `Morton code ${morton} is invalid for resolution ${resolution} (must be in [0, ${maxMorton}])`
+    );
   }
   let id = 0n;
   id |= BigInt(face) << BIT_LAYOUT.FACE_SHIFT;
@@ -425,11 +439,7 @@ function getCellNeighbors(id) {
     const [n0] = FACE_EDGE_NEIGHBORS[face][0];
     const [n1] = FACE_EDGE_NEIGHBORS[face][1];
     const [n2] = FACE_EDGE_NEIGHBORS[face][2];
-    return [
-      packTriHexId(n0, 0, 0n),
-      packTriHexId(n1, 0, 0n),
-      packTriHexId(n2, 0, 0n)
-    ];
+    return [packTriHexId(n0, 0, 0n), packTriHexId(n1, 0, 0n), packTriHexId(n2, 0, 0n)];
   }
   const [a, b, c] = mortonToCorners(morton, resolution);
   const centerU = (a[0] + b[0] + c[0]) / 3;
@@ -986,7 +996,9 @@ var DispatchEngine = class {
           };
         }
       });
-      const resolved = (await Promise.all(routePromises)).filter((item) => item !== null);
+      const resolved = (await Promise.all(routePromises)).filter(
+        (item) => item !== null
+      );
       resolved.sort((a, b) => a.finalScore - b.finalScore);
       const culled = resolved.slice(0, maxResults);
       culled.forEach((item, index) => {

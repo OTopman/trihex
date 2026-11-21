@@ -37,7 +37,7 @@ export interface HexDual {
 
 export interface EffectiveDistanceParams {
   alpha?: number; // Weight for geographic geodesic distance
-  beta?: number;  // Weight for network routing / travel time cost
+  beta?: number; // Weight for network routing / travel time cost
   barrierPenaltyMeters?: number; // Penalty in meters for crossing partition barriers
 }
 
@@ -111,3 +111,10 @@ export const EDGE_BIT_LAYOUT = {
   ORIGIN_MASK: ~((1n << 52n) | (0x7n << 49n)) & BIT_LAYOUT.MAX_SIGNED_INT64,
 } as const;
 
+/**
+ * Options for discrete grid traversal and shortest path search algorithms.
+ */
+export interface GridDistanceOptions {
+  /** Maximum number of grid hops to explore before aborting. Default is 500. */
+  maxHops?: number;
+}

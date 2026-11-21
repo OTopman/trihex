@@ -15,18 +15,34 @@ export function packTriHexId(
   _dualSector = 0,
   _topoCluster = 0
 ): TriHexId {
-  if (typeof face !== 'number' || !Number.isInteger(face) || face < 0 || face >= BIT_LAYOUT.TOTAL_FACES) {
-    throw new RangeError(`Face ${face} must be an integer between 0 and ${BIT_LAYOUT.TOTAL_FACES - 1}`);
+  if (
+    typeof face !== 'number' ||
+    !Number.isInteger(face) ||
+    face < 0 ||
+    face >= BIT_LAYOUT.TOTAL_FACES
+  ) {
+    throw new RangeError(
+      `Face ${face} must be an integer between 0 and ${BIT_LAYOUT.TOTAL_FACES - 1}`
+    );
   }
-  if (typeof resolution !== 'number' || !Number.isInteger(resolution) || resolution < 0 || resolution > BIT_LAYOUT.MAX_RESOLUTION) {
-    throw new RangeError(`Resolution ${resolution} must be an integer between 0 and ${BIT_LAYOUT.MAX_RESOLUTION}`);
+  if (
+    typeof resolution !== 'number' ||
+    !Number.isInteger(resolution) ||
+    resolution < 0 ||
+    resolution > BIT_LAYOUT.MAX_RESOLUTION
+  ) {
+    throw new RangeError(
+      `Resolution ${resolution} must be an integer between 0 and ${BIT_LAYOUT.MAX_RESOLUTION}`
+    );
   }
   if (typeof morton !== 'bigint') {
     throw new TypeError(`Morton code must be a BigInt, received ${typeof morton}`);
   }
   const maxMorton = resolution === 0 ? 0n : (1n << BigInt(resolution * 2)) - 1n;
   if (morton < 0n || morton > maxMorton) {
-    throw new RangeError(`Morton code ${morton} is invalid for resolution ${resolution} (must be in [0, ${maxMorton}])`);
+    throw new RangeError(
+      `Morton code ${morton} is invalid for resolution ${resolution} (must be in [0, ${maxMorton}])`
+    );
   }
 
   let id = 0n;
@@ -116,10 +132,7 @@ export function barycentricToMorton(
 /**
  * Reconstructs the 3 corners in barycentric coordinates for a given Morton code and resolution.
  */
-export function mortonToCorners(
-  morton: bigint,
-  resolution: number
-): [Point2D, Point2D, Point2D] {
+export function mortonToCorners(morton: bigint, resolution: number): [Point2D, Point2D, Point2D] {
   let a: Point2D = [0, 0];
   let b: Point2D = [1, 0];
   let c: Point2D = [0, 1];
@@ -202,7 +215,7 @@ export function cellToChildrenRange(id: TriHexId, targetResolution: number): Cel
  * Enumerates all immediate child cells at targetResolution (defaults to resolution + 1).
  */
 export function cellToChildren(id: TriHexId, targetResolution?: number): TriHexId[] {
-  const { face, resolution } = unpackTriHexId(id);
+  const { resolution } = unpackTriHexId(id);
   const targetRes = targetResolution ?? resolution + 1;
   const range = cellToChildrenRange(id, targetRes);
 

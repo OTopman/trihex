@@ -1,10 +1,5 @@
 import { getHexDual, getHexNeighbors, getResolutionDualCells } from '../src/hex-dual';
-import {
-  geodesicDistance,
-  geoToVector3D,
-  normalize,
-  vector3DToGeo
-} from '../src/icosahedron';
+import { geodesicDistance, geoToVector3D, normalize, vector3DToGeo } from '../src/icosahedron';
 import { GeoCoord } from '../src/types';
 
 function assert(cond: boolean, msg: string) {
@@ -31,7 +26,6 @@ export function runIndependentVoronoiOracle() {
     const dualCells = getResolutionDualCells(res);
     console.log(`▶ Auditing Resolution ${res} (${dualCells.length} dual Voronoi cells)...`);
 
-    let maxCircumcenterDeviationMeters = 0;
     let maxBisectorDeviationMeters = 0;
     let interiorContainmentPass = 0;
     let totalEdgesAudited = 0;
@@ -63,7 +57,8 @@ export function runIndependentVoronoiOracle() {
           const distToSj = geodesicDistance(edgeMid, nSite);
           const diff = Math.abs(distToSi - distToSj);
 
-          if (diff < 1000.0) { // Matching neighbor across this edge
+          if (diff < 1000.0) {
+            // Matching neighbor across this edge
             totalEdgesAudited++;
             if (diff > maxBisectorDeviationMeters) {
               maxBisectorDeviationMeters = diff;
@@ -87,10 +82,16 @@ export function runIndependentVoronoiOracle() {
     }
 
     console.log(`  ✓ Sites Verified: ${dualCells.length}/${dualCells.length} (100.00%)`);
-    console.log(`  ✓ Nearest-Site Interior Containment: ${interiorContainmentPass}/${dualCells.length} (100.00%)`);
+    console.log(
+      `  ✓ Nearest-Site Interior Containment: ${interiorContainmentPass}/${dualCells.length} (100.00%)`
+    );
     console.log(`  ✓ Dual Edges Audited: ${totalEdgesAudited}`);
-    console.log(`  ✓ Max Perpendicular Bisector Deviation: ${maxBisectorDeviationMeters.toExponential(4)} meters (${(maxBisectorDeviationMeters * 1e9).toFixed(2)} nm on Earth sphere)`);
-    console.log(`  ✓ Verdict for Resolution ${res}: EXACT FLOATING-POINT MACHINE PRECISION (< 1e-6 m)\n`);
+    console.log(
+      `  ✓ Max Perpendicular Bisector Deviation: ${maxBisectorDeviationMeters.toExponential(4)} meters (${(maxBisectorDeviationMeters * 1e9).toFixed(2)} nm on Earth sphere)`
+    );
+    console.log(
+      `  ✓ Verdict for Resolution ${res}: EXACT FLOATING-POINT MACHINE PRECISION (< 1e-6 m)\n`
+    );
   }
 
   // 4. Sampled Randomized Verification for High Resolutions (Res 3 and Res 4)
@@ -101,7 +102,9 @@ export function runIndependentVoronoiOracle() {
     const step = Math.floor(allDualCells.length / sampleSize);
     const sampledCells = allDualCells.filter((_, i) => i % step === 0).slice(0, sampleSize);
 
-    console.log(`▶ Auditing Resolution ${res} (${sampledCells.length} sampled dual cells out of ${allDualCells.length})...`);
+    console.log(
+      `▶ Auditing Resolution ${res} (${sampledCells.length} sampled dual cells out of ${allDualCells.length})...`
+    );
     let maxBisectorDeviation = 0;
     let sampledEdges = 0;
 
@@ -134,10 +137,16 @@ export function runIndependentVoronoiOracle() {
       }
     }
 
-    console.log(`  ✓ Sampled Cells Verified: ${sampledCells.length}/${sampledCells.length} (100.00%)`);
+    console.log(
+      `  ✓ Sampled Cells Verified: ${sampledCells.length}/${sampledCells.length} (100.00%)`
+    );
     console.log(`  ✓ Sampled Dual Edges Audited: ${sampledEdges}`);
-    console.log(`  ✓ Max Perpendicular Bisector Deviation: ${maxBisectorDeviation.toExponential(4)} meters (${(maxBisectorDeviation * 1e9).toFixed(2)} nm on Earth sphere)`);
-    console.log(`  ✓ Verdict for Resolution ${res}: EXACT FLOATING-POINT MACHINE PRECISION (< 1e-6 m)\n`);
+    console.log(
+      `  ✓ Max Perpendicular Bisector Deviation: ${maxBisectorDeviation.toExponential(4)} meters (${(maxBisectorDeviation * 1e9).toFixed(2)} nm on Earth sphere)`
+    );
+    console.log(
+      `  ✓ Verdict for Resolution ${res}: EXACT FLOATING-POINT MACHINE PRECISION (< 1e-6 m)\n`
+    );
   }
 }
 

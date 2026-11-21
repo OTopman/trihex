@@ -1,8 +1,4 @@
-import {
-  FACE_NORMALS,
-  ICOSAHEDRON_FACES,
-  ICOSAHEDRON_VERTICES
-} from './constants';
+import { FACE_NORMALS, ICOSAHEDRON_FACES, ICOSAHEDRON_VERTICES } from './constants';
 import { FaceCoord, GeoCoord, Vector3D } from './types';
 
 const DEG2RAD = Math.PI / 180;
@@ -17,11 +13,7 @@ export function geoToVector3D(lat: number, lng: number): Vector3D {
   const lambda = lng * DEG2RAD;
   const cosPhi = Math.cos(phi);
 
-  return [
-    cosPhi * Math.cos(lambda),
-    cosPhi * Math.sin(lambda),
-    Math.sin(phi),
-  ];
+  return [cosPhi * Math.cos(lambda), cosPhi * Math.sin(lambda), Math.sin(phi)];
 }
 
 /**
@@ -53,11 +45,7 @@ export function dotProduct(a: Vector3D, b: Vector3D): number {
  * Compute cross product of two 3D vectors
  */
 export function crossProduct(a: Vector3D, b: Vector3D): Vector3D {
-  return [
-    a[1] * b[2] - a[2] * b[1],
-    a[2] * b[0] - a[0] * b[2],
-    a[0] * b[1] - a[1] * b[0],
-  ];
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 }
 
 /**
@@ -93,11 +81,7 @@ export function slerp(v0: Vector3D, v1: Vector3D, t: number): Vector3D {
   const s0 = Math.cos(theta) - dot * (sinTheta / sinTheta0);
   const s1 = sinTheta / sinTheta0;
 
-  return [
-    s0 * v0[0] + s1 * v1[0],
-    s0 * v0[1] + s1 * v1[1],
-    s0 * v0[2] + s1 * v1[2],
-  ];
+  return [s0 * v0[0] + s1 * v1[0], s0 * v0[1] + s1 * v1[1], s0 * v0[2] + s1 * v1[2]];
 }
 
 /**

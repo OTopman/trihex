@@ -46,8 +46,7 @@ function isPointInRing(point, ring) {
         const yi = normRing[i].lat;
         const xj = normRing[j].lng;
         const yj = normRing[j].lat;
-        const intersect = yi > point.lat !== yj > point.lat &&
-            pLng < ((xj - xi) * (point.lat - yi)) / (yj - yi) + xi;
+        const intersect = yi > point.lat !== yj > point.lat && pLng < ((xj - xi) * (point.lat - yi)) / (yj - yi) + xi;
         if (intersect)
             inside = !inside;
     }

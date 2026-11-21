@@ -32,11 +32,7 @@ export function getCellNeighbors(id: TriHexId): [TriHexId, TriHexId, TriHexId] {
     const [n0] = FACE_EDGE_NEIGHBORS[face][0];
     const [n1] = FACE_EDGE_NEIGHBORS[face][1];
     const [n2] = FACE_EDGE_NEIGHBORS[face][2];
-    return [
-      packTriHexId(n0, 0, 0n),
-      packTriHexId(n1, 0, 0n),
-      packTriHexId(n2, 0, 0n),
-    ];
+    return [packTriHexId(n0, 0, 0n), packTriHexId(n1, 0, 0n), packTriHexId(n2, 0, 0n)];
   }
 
   const [a, b, c] = mortonToCorners(morton, resolution);

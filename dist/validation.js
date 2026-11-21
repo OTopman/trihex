@@ -5,6 +5,8 @@ exports.isValidCell = isValidCell;
 exports.validateCoordinates = validateCoordinates;
 exports.validateResolution = validateResolution;
 exports.validateRadius = validateRadius;
+exports.validateSameResolution = validateSameResolution;
+exports.validateHomogeneousType = validateHomogeneousType;
 const types_1 = require("./types");
 const HEX_STRING_REGEX = /^(0x)?[0-9a-fA-F]{1,16}$/;
 /**
@@ -128,5 +130,25 @@ function validateRadius(radius, maxRadius = 15) {
     }
     if (radius > maxRadius) {
         throw new RangeError(`Radius ${radius} exceeds maximum permitted limit (${maxRadius}) to prevent event-loop starvation`);
+    }
+}
+/**
+ * Validates that two cells share the exact same resolution.
+ */
+function validateSameResolution(idA, idB) {
+    const resA = Number((idA >> types_1.BIT_LAYOUT.RES_SHIFT) & 0x0fn);
+    const resB = Number((idB >> types_1.BIT_LAYOUT.RES_SHIFT) & 0x0fn);
+    if (resA !== resB) {
+        throw new RangeError(`Resolution mismatch: cell 0x${idA.toString(16)} (res ${resA}) and cell 0x${idB.toString(16)} (res ${resB}) must have identical resolutions`);
+    }
+}
+/**
+ * Validates that two cells are of the same structural type (both primal or both dual).
+ */
+function validateHomogeneousType(idA, idB) {
+    const isDualA = ((idA >> 53n) & 1n) === 1n;
+    const isDualB = ((idB >> 53n) & 1n) === 1n;
+    if (isDualA !== isDualB) {
+        throw new TypeError(`Cannot perform operation between heterogeneous cell types: cell 0x${idA.toString(16)} is ${isDualA ? 'dual' : 'primal'}, but cell 0x${idB.toString(16)} is ${isDualB ? 'dual' : 'primal'}`);
     }
 }
