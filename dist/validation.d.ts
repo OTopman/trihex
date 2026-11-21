@@ -29,10 +29,12 @@ export declare function validateResolution(resolution: number): void;
  */
 export declare function validateRadius(radius: number, maxRadius?: number): void;
 /**
- * Validates that two cells share the exact same resolution.
+ * Validates that two cells or an array of cells share the exact same resolution.
  */
+export declare function validateSameResolution(cells: TriHexId[]): void;
 export declare function validateSameResolution(idA: TriHexId, idB: TriHexId): void;
 /**
- * Validates that two cells are of the same structural type (both primal or both dual).
+ * Validates that two cells or an array of cells are of the same structural type (all primal or all dual).
  */
+export declare function validateHomogeneousType(cells: TriHexId[]): void;
 export declare function validateHomogeneousType(idA: TriHexId, idB: TriHexId): void;

@@ -1,10 +1,14 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
+exports.cellsToMultiPolygonFeature = exports.cellsToMultiPolygon = void 0;
 exports.cellToGeoJSON = cellToGeoJSON;
 exports.hexDualToGeoJSON = hexDualToGeoJSON;
 exports.cellsToGeoJSON = cellsToGeoJSON;
 const hex_dual_1 = require("./hex-dual");
 const serialization_1 = require("./serialization");
+const spatial_union_1 = require("./spatial-union");
+Object.defineProperty(exports, "cellsToMultiPolygon", { enumerable: true, get: function () { return spatial_union_1.cellsToMultiPolygon; } });
+Object.defineProperty(exports, "cellsToMultiPolygonFeature", { enumerable: true, get: function () { return spatial_union_1.cellsToMultiPolygonFeature; } });
 const triangle_quadtree_1 = require("./triangle-quadtree");
 const validation_1 = require("./validation");
 /**

@@ -159,27 +159,59 @@ export function validateRadius(radius: number, maxRadius = 15): void {
 }
 
 /**
- * Validates that two cells share the exact same resolution.
+ * Validates that two cells or an array of cells share the exact same resolution.
  */
-export function validateSameResolution(idA: TriHexId, idB: TriHexId): void {
+export function validateSameResolution(cells: TriHexId[]): void;
+export function validateSameResolution(idA: TriHexId, idB: TriHexId): void;
+export function validateSameResolution(idAOrCells: TriHexId | TriHexId[], idB?: TriHexId): void {
+  if (Array.isArray(idAOrCells)) {
+    if (idAOrCells.length <= 1) return;
+    const firstRes = Number((idAOrCells[0] >> BIT_LAYOUT.RES_SHIFT) & 0x0fn);
+    for (let i = 1; i < idAOrCells.length; i++) {
+      const res = Number((idAOrCells[i] >> BIT_LAYOUT.RES_SHIFT) & 0x0fn);
+      if (res !== firstRes) {
+        throw new RangeError(
+          `Resolution mismatch: cell 0x${idAOrCells[i].toString(16)} (res ${res}) and cell 0x${idAOrCells[0].toString(16)} (res ${firstRes}) must have identical resolutions`
+        );
+      }
+    }
+    return;
+  }
+  const idA = idAOrCells;
   const resA = Number((idA >> BIT_LAYOUT.RES_SHIFT) & 0x0fn);
-  const resB = Number((idB >> BIT_LAYOUT.RES_SHIFT) & 0x0fn);
+  const resB = Number((idB! >> BIT_LAYOUT.RES_SHIFT) & 0x0fn);
   if (resA !== resB) {
     throw new RangeError(
-      `Resolution mismatch: cell 0x${idA.toString(16)} (res ${resA}) and cell 0x${idB.toString(16)} (res ${resB}) must have identical resolutions`
+      `Resolution mismatch: cell 0x${idA.toString(16)} (res ${resA}) and cell 0x${idB!.toString(16)} (res ${resB}) must have identical resolutions`
     );
   }
 }
 
 /**
- * Validates that two cells are of the same structural type (both primal or both dual).
+ * Validates that two cells or an array of cells are of the same structural type (all primal or all dual).
  */
-export function validateHomogeneousType(idA: TriHexId, idB: TriHexId): void {
+export function validateHomogeneousType(cells: TriHexId[]): void;
+export function validateHomogeneousType(idA: TriHexId, idB: TriHexId): void;
+export function validateHomogeneousType(idAOrCells: TriHexId | TriHexId[], idB?: TriHexId): void {
+  if (Array.isArray(idAOrCells)) {
+    if (idAOrCells.length <= 1) return;
+    const firstIsDual = ((idAOrCells[0] >> 53n) & 1n) === 1n;
+    for (let i = 1; i < idAOrCells.length; i++) {
+      const isDual = ((idAOrCells[i] >> 53n) & 1n) === 1n;
+      if (isDual !== firstIsDual) {
+        throw new TypeError(
+          `Cannot perform operation between heterogeneous cell types: cell 0x${idAOrCells[0].toString(16)} is ${firstIsDual ? 'dual' : 'primal'}, but cell 0x${idAOrCells[i].toString(16)} is ${isDual ? 'dual' : 'primal'}`
+        );
+      }
+    }
+    return;
+  }
+  const idA = idAOrCells;
   const isDualA = ((idA >> 53n) & 1n) === 1n;
-  const isDualB = ((idB >> 53n) & 1n) === 1n;
+  const isDualB = ((idB! >> 53n) & 1n) === 1n;
   if (isDualA !== isDualB) {
     throw new TypeError(
-      `Cannot perform operation between heterogeneous cell types: cell 0x${idA.toString(16)} is ${isDualA ? 'dual' : 'primal'}, but cell 0x${idB.toString(16)} is ${isDualB ? 'dual' : 'primal'}`
+      `Cannot perform operation between heterogeneous cell types: cell 0x${idA.toString(16)} is ${isDualA ? 'dual' : 'primal'}, but cell 0x${idB!.toString(16)} is ${isDualB ? 'dual' : 'primal'}`
     );
   }
 }

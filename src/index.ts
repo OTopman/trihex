@@ -59,6 +59,15 @@ import {
 } from './rasterization';
 import { bigIntReplacer, cellToString, isValidCell, stringToCell } from './serialization';
 import {
+  cellArea,
+  cellPerimeter,
+  getResolutionAvgArea,
+  getResolutionAvgEdgeLength,
+  sphericalExcess,
+  sphericalPolygonArea,
+} from './spatial-metrics';
+import { cellsToMultiPolygon, cellsToMultiPolygonFeature } from './spatial-union';
+import {
   barycentricToMorton,
   cellToBoundary,
   cellToChildren,
@@ -70,11 +79,14 @@ import {
   unpackTriHexId,
 } from './triangle-quadtree';
 import {
+  AreaUnit,
   CellRange,
   EffectiveDistanceParams,
   GeoCoord,
+  GeoJSONMultiPolygonGeometry,
   GridDistanceOptions,
   HexDual,
+  LengthUnit,
   TriHexEdgeId,
   TriHexId,
 } from './types';
@@ -614,6 +626,77 @@ export class TriHex {
   }
 
   /**
+   * Computes the exact solid angle (in steradians) of a spherical triangle using Van Oosterom & Strackee formula.
+   */
+  public static sphericalExcess(
+    v1: [number, number, number],
+    v2: [number, number, number],
+    v3: [number, number, number]
+  ): number {
+    return sphericalExcess(v1, v2, v3);
+  }
+
+  /**
+   * Computes the exact spherical surface area of any spherical polygon boundary.
+   */
+  public static sphericalPolygonArea(coordinates: GeoCoord[], unit?: AreaUnit): number {
+    return sphericalPolygonArea(coordinates, unit);
+  }
+
+  /**
+   * Computes the exact spherical surface area of any TriHex cell (primal triangle or dual Voronoi cell).
+   */
+  public static cellArea(id: TriHexId, unit?: AreaUnit): number {
+    return cellArea(id, unit);
+  }
+
+  /**
+   * Computes the exact spherical perimeter (total boundary edge length) of a TriHex cell.
+   */
+  public static cellPerimeter(id: TriHexId, unit?: LengthUnit): number {
+    return cellPerimeter(id, unit);
+  }
+
+  /**
+   * Returns the theoretical average surface area of cells at a given resolution.
+   */
+  public static getResolutionAvgArea(
+    resolution: number,
+    mode?: 'triangle' | 'hexDual',
+    unit?: AreaUnit
+  ): number {
+    return getResolutionAvgArea(resolution, mode, unit);
+  }
+
+  /**
+   * Returns the theoretical average edge length of primal triangular cells at a given resolution.
+   */
+  public static getResolutionAvgEdgeLength(resolution: number, unit?: LengthUnit): number {
+    return getResolutionAvgEdgeLength(resolution, unit);
+  }
+
+  /**
+   * Dissolves a collection of TriHex cells into a standard RFC 7946 GeoJSON MultiPolygon geometry.
+   */
+  public static cellsToMultiPolygon(
+    cells: TriHexId[],
+    mode?: 'triangle' | 'hexDual'
+  ): GeoJSONMultiPolygonGeometry {
+    return cellsToMultiPolygon(cells, mode);
+  }
+
+  /**
+   * Dissolves a collection of TriHex cells into an RFC 7946 GeoJSON Feature<MultiPolygon>.
+   */
+  public static cellsToMultiPolygonFeature(
+    cells: TriHexId[],
+    properties?: Record<string, unknown>,
+    mode?: 'triangle' | 'hexDual'
+  ): GeoJSONFeature<GeoJSONMultiPolygonGeometry> {
+    return cellsToMultiPolygonFeature(cells, properties, mode);
+  }
+
+  /**
    * Creates an instance of the Multi-Tier Mobility Dispatch Engine
    */
   public static createDispatchEngine(options?: DispatchEngineOptions): DispatchEngine {
@@ -636,6 +719,8 @@ export * from './network-metric';
 export * from './rasterization';
 export * from './routing';
 export * from './serialization';
+export * from './spatial-metrics';
+export * from './spatial-union';
 export * from './topology';
 export * from './triangle-quadtree';
 export * from './types';

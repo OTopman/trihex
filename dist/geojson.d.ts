@@ -1,4 +1,7 @@
-import { TriHexId } from './types';
+import { cellsToMultiPolygon, cellsToMultiPolygonFeature } from './spatial-union';
+import { GeoJSONMultiPolygonGeometry, TriHexId } from './types';
+export { cellsToMultiPolygon, cellsToMultiPolygonFeature };
+export type { GeoJSONMultiPolygonGeometry };
 export interface GeoJSONPolygonGeometry {
     type: 'Polygon';
     coordinates: [number, number][][];

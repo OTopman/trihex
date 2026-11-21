@@ -103,3 +103,18 @@ export interface GridDistanceOptions {
     /** Maximum number of grid hops to explore before aborting. Default is 500. */
     maxHops?: number;
 }
+/**
+ * Standard RFC 7946 GeoJSON MultiPolygon geometry representation.
+ */
+export interface GeoJSONMultiPolygonGeometry {
+    type: 'MultiPolygon';
+    coordinates: [number, number][][][];
+}
+/**
+ * Supported units of measurement for area calculations on the spherical DGGS.
+ */
+export type AreaUnit = 'm2' | 'km2' | 'rads2';
+/**
+ * Supported units of measurement for linear length / distance calculations.
+ */
+export type LengthUnit = 'm' | 'km';

@@ -132,20 +132,40 @@ function validateRadius(radius, maxRadius = 15) {
         throw new RangeError(`Radius ${radius} exceeds maximum permitted limit (${maxRadius}) to prevent event-loop starvation`);
     }
 }
-/**
- * Validates that two cells share the exact same resolution.
- */
-function validateSameResolution(idA, idB) {
+function validateSameResolution(idAOrCells, idB) {
+    if (Array.isArray(idAOrCells)) {
+        if (idAOrCells.length <= 1)
+            return;
+        const firstRes = Number((idAOrCells[0] >> types_1.BIT_LAYOUT.RES_SHIFT) & 0x0fn);
+        for (let i = 1; i < idAOrCells.length; i++) {
+            const res = Number((idAOrCells[i] >> types_1.BIT_LAYOUT.RES_SHIFT) & 0x0fn);
+            if (res !== firstRes) {
+                throw new RangeError(`Resolution mismatch: cell 0x${idAOrCells[i].toString(16)} (res ${res}) and cell 0x${idAOrCells[0].toString(16)} (res ${firstRes}) must have identical resolutions`);
+            }
+        }
+        return;
+    }
+    const idA = idAOrCells;
     const resA = Number((idA >> types_1.BIT_LAYOUT.RES_SHIFT) & 0x0fn);
     const resB = Number((idB >> types_1.BIT_LAYOUT.RES_SHIFT) & 0x0fn);
     if (resA !== resB) {
         throw new RangeError(`Resolution mismatch: cell 0x${idA.toString(16)} (res ${resA}) and cell 0x${idB.toString(16)} (res ${resB}) must have identical resolutions`);
     }
 }
-/**
- * Validates that two cells are of the same structural type (both primal or both dual).
- */
-function validateHomogeneousType(idA, idB) {
+function validateHomogeneousType(idAOrCells, idB) {
+    if (Array.isArray(idAOrCells)) {
+        if (idAOrCells.length <= 1)
+            return;
+        const firstIsDual = ((idAOrCells[0] >> 53n) & 1n) === 1n;
+        for (let i = 1; i < idAOrCells.length; i++) {
+            const isDual = ((idAOrCells[i] >> 53n) & 1n) === 1n;
+            if (isDual !== firstIsDual) {
+                throw new TypeError(`Cannot perform operation between heterogeneous cell types: cell 0x${idAOrCells[0].toString(16)} is ${firstIsDual ? 'dual' : 'primal'}, but cell 0x${idAOrCells[i].toString(16)} is ${isDual ? 'dual' : 'primal'}`);
+            }
+        }
+        return;
+    }
+    const idA = idAOrCells;
     const isDualA = ((idA >> 53n) & 1n) === 1n;
     const isDualB = ((idB >> 53n) & 1n) === 1n;
     if (isDualA !== isDualB) {

@@ -1,8 +1,12 @@
 import { getHexDual } from './hex-dual';
 import { cellToString } from './serialization';
+import { cellsToMultiPolygon, cellsToMultiPolygonFeature } from './spatial-union';
 import { cellToBoundary, unpackTriHexId } from './triangle-quadtree';
-import { TriHexId } from './types';
+import { GeoJSONMultiPolygonGeometry, TriHexId } from './types';
 import { validateCellId } from './validation';
+
+export { cellsToMultiPolygon, cellsToMultiPolygonFeature };
+export type { GeoJSONMultiPolygonGeometry };
 
 export interface GeoJSONPolygonGeometry {
   type: 'Polygon';
