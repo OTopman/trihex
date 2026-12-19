@@ -7,13 +7,15 @@ on:
     branches: [main, master]
 
 jobs:
-  test-and-build:
-    name: Build & Mathematical Verification
+  verify:
+    name: Lint, Build & Verify (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
 
     strategy:
+      fail-fast: false
       matrix:
-        node-version: [18.x, 20.x]
+        # Dev tooling (Vitest, ESLint) requires Node ^22.12 || ^24
+        node-version: [22.x, 24.x]
 
     steps:
       - name: Checkout repository
@@ -26,13 +28,85 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci || npm install
+        run: npm ci
 
-      - name: Typecheck & Build
-        run: npm run build
+      - name: Check formatting
+        run: npm run format:check
 
-      - name: Run Test Suite
+      - name: Lint
+        run: npm run lint
+
+      - name: Test suite (unit, invariants, conformance vectors)
         run: npm test
 
-      - name: Run High-Performance Benchmarks
+      - name: Build & distribution integrity tests
+        run: npm run test:dist
+
+      - name: Pack tarball
+        run: |
+          mkdir -p pack
+          npm pack --ignore-scripts --pack-destination pack
+
+      - name: Packed tarball smoke test
+        run: node scripts/pack-smoke.cjs pack/trihex-*.tgz
+
+      - name: Upload tarball for runtime compatibility jobs
+        if: matrix.node-version == '22.x'
+        uses: actions/upload-artifact@v4
+        with:
+          name: trihex-tarball
+          path: pack/*.tgz
+          retention-days: 7
+
+  runtime-compat:
+    name: Runtime Compatibility (Node ${{ matrix.node-version }})
+    needs: verify
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # The published library supports Node >= 18 even though dev tooling needs 22+
+        node-version: [18.x, 20.x]
+
+    steps:
+      - name: Checkout repository (scripts only)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Download tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: trihex-tarball
+          path: pack
+
+      - name: Packed tarball smoke test
+        run: node scripts/pack-smoke.cjs pack/trihex-*.tgz
+
+  benchmarks:
+    name: Benchmarks (informational)
+    needs: verify
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run benchmarks
         run: npm run benchmark
