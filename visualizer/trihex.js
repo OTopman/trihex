@@ -431,7 +431,21 @@ function validateRadius(radius, maxRadius = 15) {
     );
   }
 }
-function validateSameResolution(idA, idB) {
+function validateSameResolution(idAOrCells, idB) {
+  if (Array.isArray(idAOrCells)) {
+    if (idAOrCells.length <= 1) return;
+    const firstRes = Number(idAOrCells[0] >> BIT_LAYOUT.RES_SHIFT & 0x0fn);
+    for (let i = 1; i < idAOrCells.length; i++) {
+      const res = Number(idAOrCells[i] >> BIT_LAYOUT.RES_SHIFT & 0x0fn);
+      if (res !== firstRes) {
+        throw new RangeError(
+          `Resolution mismatch: cell 0x${idAOrCells[i].toString(16)} (res ${res}) and cell 0x${idAOrCells[0].toString(16)} (res ${firstRes}) must have identical resolutions`
+        );
+      }
+    }
+    return;
+  }
+  const idA = idAOrCells;
   const resA = Number(idA >> BIT_LAYOUT.RES_SHIFT & 0x0fn);
   const resB = Number(idB >> BIT_LAYOUT.RES_SHIFT & 0x0fn);
   if (resA !== resB) {
@@ -440,7 +454,21 @@ function validateSameResolution(idA, idB) {
     );
   }
 }
-function validateHomogeneousType(idA, idB) {
+function validateHomogeneousType(idAOrCells, idB) {
+  if (Array.isArray(idAOrCells)) {
+    if (idAOrCells.length <= 1) return;
+    const firstIsDual = (idAOrCells[0] >> 53n & 1n) === 1n;
+    for (let i = 1; i < idAOrCells.length; i++) {
+      const isDual = (idAOrCells[i] >> 53n & 1n) === 1n;
+      if (isDual !== firstIsDual) {
+        throw new TypeError(
+          `Cannot perform operation between heterogeneous cell types: cell 0x${idAOrCells[0].toString(16)} is ${firstIsDual ? "dual" : "primal"}, but cell 0x${idAOrCells[i].toString(16)} is ${isDual ? "dual" : "primal"}`
+        );
+      }
+    }
+    return;
+  }
+  const idA = idAOrCells;
   const isDualA = (idA >> 53n & 1n) === 1n;
   const isDualB = (idB >> 53n & 1n) === 1n;
   if (isDualA !== isDualB) {
@@ -703,109 +731,6 @@ function cellDisk(originId, radius) {
   return cells;
 }
 var getCellDisk = cellDisk;
-
-// src/compaction.ts
-function compactCells(cells) {
-  if (!Array.isArray(cells) || cells.length === 0) {
-    return [];
-  }
-  const uniqueCells = /* @__PURE__ */ new Set();
-  for (const c of cells) {
-    validateCellId(c);
-    uniqueCells.add(c);
-  }
-  const allCellStrings = /* @__PURE__ */ new Set();
-  for (const c of uniqueCells) {
-    allCellStrings.add(c.toString());
-  }
-  const prunedCells = [];
-  for (const c of uniqueCells) {
-    const { resolution } = unpackTriHexId(c);
-    let hasAncestor = false;
-    for (let r = resolution - 1; r >= 0; r--) {
-      const ancestor = cellToParent(c, r);
-      if (allCellStrings.has(ancestor.toString())) {
-        hasAncestor = true;
-        break;
-      }
-    }
-    if (!hasAncestor) {
-      prunedCells.push(c);
-    }
-  }
-  const resBuckets = /* @__PURE__ */ new Map();
-  for (let r = 0; r <= BIT_LAYOUT.MAX_RESOLUTION; r++) {
-    resBuckets.set(r, /* @__PURE__ */ new Set());
-  }
-  for (const c of prunedCells) {
-    const { resolution } = unpackTriHexId(c);
-    resBuckets.get(resolution).add(c.toString());
-  }
-  for (let r = BIT_LAYOUT.MAX_RESOLUTION; r >= 1; r--) {
-    const currentBucket = resBuckets.get(r);
-    if (currentBucket.size === 0) continue;
-    const parentGroups = /* @__PURE__ */ new Map();
-    for (const cellStr of currentBucket) {
-      const cellId = BigInt(cellStr);
-      const parentId = cellToParent(cellId, r - 1);
-      const parentKey = parentId.toString();
-      if (!parentGroups.has(parentKey)) {
-        parentGroups.set(parentKey, []);
-      }
-      parentGroups.get(parentKey).push(cellStr);
-    }
-    for (const [parentKey, siblings] of parentGroups.entries()) {
-      if (siblings.length === 4) {
-        for (const s of siblings) {
-          currentBucket.delete(s);
-        }
-        resBuckets.get(r - 1).add(parentKey);
-      }
-    }
-  }
-  const compacted = [];
-  for (let r = 0; r <= BIT_LAYOUT.MAX_RESOLUTION; r++) {
-    for (const cellStr of resBuckets.get(r)) {
-      compacted.push(BigInt(cellStr));
-    }
-  }
-  compacted.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
-  return compacted;
-}
-function uncompactCells(cells, targetResolution) {
-  validateResolution(targetResolution);
-  if (!Array.isArray(cells) || cells.length === 0) {
-    return [];
-  }
-  const uncompactedSet = /* @__PURE__ */ new Set();
-  const uncompacted = [];
-  for (const cell of cells) {
-    validateCellId(cell);
-    const { resolution } = unpackTriHexId(cell);
-    if (resolution === targetResolution) {
-      const key = cell.toString();
-      if (!uncompactedSet.has(key)) {
-        uncompactedSet.add(key);
-        uncompacted.push(cell);
-      }
-    } else if (resolution < targetResolution) {
-      const range = cellToChildrenRange(cell, targetResolution);
-      for (let childId = range.start; childId <= range.end; childId++) {
-        const key = childId.toString();
-        if (!uncompactedSet.has(key)) {
-          uncompactedSet.add(key);
-          uncompacted.push(childId);
-        }
-      }
-    } else {
-      throw new RangeError(
-        `Cannot uncompact cell at resolution ${resolution} to coarser target resolution ${targetResolution}`
-      );
-    }
-  }
-  uncompacted.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
-  return uncompacted;
-}
 
 // src/hex-dual.ts
 var MAX_HEX_RING_RADIUS = 15;
@@ -1491,6 +1416,849 @@ function dualToPrimalCells(id) {
   return triangles;
 }
 
+// src/compaction.ts
+function compactCells(cells) {
+  if (!Array.isArray(cells) || cells.length === 0) {
+    return [];
+  }
+  const uniqueCells = /* @__PURE__ */ new Set();
+  for (const c of cells) {
+    validateCellId(c);
+    uniqueCells.add(c);
+  }
+  const allCellStrings = /* @__PURE__ */ new Set();
+  for (const c of uniqueCells) {
+    allCellStrings.add(c.toString());
+  }
+  const prunedCells = [];
+  for (const c of uniqueCells) {
+    const { resolution } = unpackTriHexId(c);
+    let hasAncestor = false;
+    for (let r = resolution - 1; r >= 0; r--) {
+      const ancestor = cellToParent(c, r);
+      if (allCellStrings.has(ancestor.toString())) {
+        hasAncestor = true;
+        break;
+      }
+    }
+    if (!hasAncestor) {
+      prunedCells.push(c);
+    }
+  }
+  const resBuckets = /* @__PURE__ */ new Map();
+  for (let r = 0; r <= BIT_LAYOUT.MAX_RESOLUTION; r++) {
+    resBuckets.set(r, /* @__PURE__ */ new Set());
+  }
+  for (const c of prunedCells) {
+    const { resolution } = unpackTriHexId(c);
+    resBuckets.get(resolution).add(c.toString());
+  }
+  for (let r = BIT_LAYOUT.MAX_RESOLUTION; r >= 1; r--) {
+    const currentBucket = resBuckets.get(r);
+    if (currentBucket.size === 0) continue;
+    const parentGroups = /* @__PURE__ */ new Map();
+    for (const cellStr of currentBucket) {
+      const cellId = BigInt(cellStr);
+      const parentId = cellToParent(cellId, r - 1);
+      const parentKey = parentId.toString();
+      if (!parentGroups.has(parentKey)) {
+        parentGroups.set(parentKey, []);
+      }
+      parentGroups.get(parentKey).push(cellStr);
+    }
+    for (const [parentKey, siblings] of parentGroups.entries()) {
+      if (siblings.length === 4) {
+        for (const s of siblings) {
+          currentBucket.delete(s);
+        }
+        resBuckets.get(r - 1).add(parentKey);
+      }
+    }
+  }
+  const compacted = [];
+  for (let r = 0; r <= BIT_LAYOUT.MAX_RESOLUTION; r++) {
+    for (const cellStr of resBuckets.get(r)) {
+      compacted.push(BigInt(cellStr));
+    }
+  }
+  compacted.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  return compacted;
+}
+function uncompactCells(cells, targetResolution) {
+  validateResolution(targetResolution);
+  if (!Array.isArray(cells) || cells.length === 0) {
+    return [];
+  }
+  const uncompactedSet = /* @__PURE__ */ new Set();
+  const uncompacted = [];
+  for (const cell of cells) {
+    validateCellId(cell);
+    const { resolution } = unpackTriHexId(cell);
+    if (resolution === targetResolution) {
+      const key = cell.toString();
+      if (!uncompactedSet.has(key)) {
+        uncompactedSet.add(key);
+        uncompacted.push(cell);
+      }
+    } else if (resolution < targetResolution) {
+      const range = cellToChildrenRange(cell, targetResolution);
+      for (let childId = range.start; childId <= range.end; childId++) {
+        const key = childId.toString();
+        if (!uncompactedSet.has(key)) {
+          uncompactedSet.add(key);
+          uncompacted.push(childId);
+        }
+      }
+    } else {
+      throw new RangeError(
+        `Cannot uncompact cell at resolution ${resolution} to coarser target resolution ${targetResolution}`
+      );
+    }
+  }
+  uncompacted.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  return uncompacted;
+}
+
+// src/network-metric.ts
+var TopologyPartitionRegistry = class {
+  partitions = /* @__PURE__ */ new Map();
+  setCluster(id, clusterId) {
+    if (!Number.isInteger(clusterId) || clusterId < 0 || clusterId > 4095) {
+      throw new RangeError(
+        `Topology cluster ID ${clusterId} is invalid. Must be an integer between 0 and 4095`
+      );
+    }
+    this.partitions.set(id.toString(), clusterId);
+  }
+  getCluster(id) {
+    return this.partitions.get(id.toString()) ?? 0;
+  }
+  isSamePartition(idA, idB) {
+    return this.getCluster(idA) === this.getCluster(idB);
+  }
+  clear() {
+    this.partitions.clear();
+  }
+  get size() {
+    return this.partitions.size;
+  }
+};
+var defaultTopologyRegistry = new TopologyPartitionRegistry();
+function getTopologyCluster(id, registry = defaultTopologyRegistry) {
+  return registry.getCluster(id);
+}
+function setTopologyCluster(id, clusterId, registry = defaultTopologyRegistry) {
+  registry.setCluster(id, clusterId);
+}
+function withTopologyCluster(id, clusterId, registry = defaultTopologyRegistry) {
+  registry.setCluster(id, clusterId);
+  return id;
+}
+function isSameCluster(idA, idB, registry = defaultTopologyRegistry) {
+  return registry.isSamePartition(idA, idB);
+}
+function effectiveDistance(idA, idB, params = {}, costMatrix, registry = defaultTopologyRegistry) {
+  const alpha = params.alpha ?? 1;
+  const beta = params.beta ?? 1;
+  const coordA = cellToLatLng(idA);
+  const coordB = cellToLatLng(idB);
+  const geoDist = geodesicDistance(coordA, coordB);
+  if (costMatrix) {
+    const pairKey = `${idA.toString()}:${idB.toString()}`;
+    const reverseKey = `${idB.toString()}:${idA.toString()}`;
+    const cost = costMatrix.get(pairKey) ?? costMatrix.get(reverseKey);
+    if (cost !== void 0) {
+      return alpha * geoDist + beta * cost;
+    }
+  }
+  const samePartition = isSameCluster(idA, idB, registry);
+  const penalty = params.barrierPenaltyMeters ?? 3e3;
+  const clusterPenalty = samePartition ? 0 : penalty;
+  return alpha * geoDist + beta * clusterPenalty;
+}
+
+// src/rasterization.ts
+function getResolutionCellRadius(resolution) {
+  const boundedRes = Math.max(0, Math.min(BIT_LAYOUT.MAX_RESOLUTION, resolution));
+  return 4041451 / (1 << boundedRes);
+}
+function isPointInRing(point, ring) {
+  let inside = false;
+  const n = ring.length;
+  let pLng = point.lng;
+  let crossesAntimeridian = false;
+  for (let i = 0; i < n - 1; i++) {
+    if (Math.abs(ring[i].lng - ring[i + 1].lng) > 180) {
+      crossesAntimeridian = true;
+      break;
+    }
+  }
+  const normRing = crossesAntimeridian ? ring.map((p) => ({ lat: p.lat, lng: p.lng < 0 ? p.lng + 360 : p.lng })) : ring;
+  if (crossesAntimeridian && pLng < 0) {
+    pLng += 360;
+  }
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = normRing[i].lng;
+    const yi = normRing[i].lat;
+    const xj = normRing[j].lng;
+    const yj = normRing[j].lat;
+    const intersect = yi > point.lat !== yj > point.lat && pLng < (xj - xi) * (point.lat - yi) / (yj - yi) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+function isPointInPolygon(point, rings) {
+  if (rings.length === 0 || rings[0].length < 3) return false;
+  if (!isPointInRing(point, rings[0])) {
+    return false;
+  }
+  for (let h = 1; h < rings.length; h++) {
+    if (isPointInRing(point, rings[h])) {
+      return false;
+    }
+  }
+  return true;
+}
+function lineStringToCells(coordinates, resolution, topoCluster = 0) {
+  if (!Array.isArray(coordinates) || coordinates.length < 2) {
+    throw new TypeError("lineStringToCells requires an array of at least 2 GeoCoord waypoints");
+  }
+  validateResolution(resolution);
+  for (const c of coordinates) {
+    validateCoordinates(c.lat, c.lng);
+  }
+  const cellRadius = getResolutionCellRadius(resolution);
+  const stepMeters = Math.max(2, cellRadius * 0.4);
+  const result = [];
+  let lastCell = null;
+  for (let i = 0; i < coordinates.length - 1; i++) {
+    const p1 = coordinates[i];
+    const p2 = coordinates[i + 1];
+    const dist = geodesicDistance(p1, p2);
+    const steps = Math.max(1, Math.ceil(dist / stepMeters));
+    const v1 = geoToVector3D(p1.lat, p1.lng);
+    const v2 = geoToVector3D(p2.lat, p2.lng);
+    for (let s = 0; s <= steps; s++) {
+      if (s === 0 && i > 0) continue;
+      const t = s / steps;
+      const v = slerp(v1, v2, t);
+      const proj = projectToFace(v);
+      const { morton } = barycentricToMorton(proj.u, proj.v, resolution);
+      const cellId = packTriHexId(proj.face, resolution, morton);
+      if (topoCluster !== 0) {
+        defaultTopologyRegistry.setCluster(cellId, topoCluster);
+      }
+      if (lastCell === null || cellId !== lastCell) {
+        result.push(cellId);
+        lastCell = cellId;
+      }
+    }
+  }
+  return result;
+}
+function polygonToCells(polygonInput, resolution, options) {
+  validateResolution(resolution);
+  let rings;
+  let topoCluster = 0;
+  let mode = "intersects";
+  let maxCells = 2e5;
+  if (typeof options === "number") {
+    topoCluster = options;
+  } else if (options && typeof options === "object") {
+    topoCluster = options.topoCluster ?? 0;
+    mode = options.mode ?? "intersects";
+    maxCells = options.maxCells ?? 2e5;
+  }
+  if (Array.isArray(polygonInput) && polygonInput.length > 0 && Array.isArray(polygonInput[0])) {
+    rings = polygonInput;
+  } else if (Array.isArray(polygonInput)) {
+    rings = [polygonInput];
+  } else {
+    throw new TypeError("polygonToCells requires an array of GeoCoord or GeoCoord[][]");
+  }
+  if (rings.length === 0 || rings[0].length < 3) {
+    throw new RangeError("polygonToCells requires a closed polygon of at least 3 vertices");
+  }
+  const closedRings = rings.map((ring) => {
+    const closed = [...ring];
+    const first = closed[0];
+    const last = closed[closed.length - 1];
+    if (first.lat !== last.lat || first.lng !== last.lng) {
+      closed.push({ lat: first.lat, lng: first.lng });
+    }
+    return closed;
+  });
+  const outerRing = closedRings[0];
+  let crossesAntimeridian = false;
+  for (let i = 0; i < outerRing.length - 1; i++) {
+    if (Math.abs(outerRing[i].lng - outerRing[i + 1].lng) > 180) {
+      crossesAntimeridian = true;
+      break;
+    }
+  }
+  const normOuter = crossesAntimeridian ? outerRing.map((p) => ({ lat: p.lat, lng: p.lng < 0 ? p.lng + 360 : p.lng })) : outerRing;
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  for (const p of normOuter) {
+    validateCoordinates(p.lat, crossesAntimeridian && p.lng > 180 ? p.lng - 360 : p.lng);
+    if (p.lat < minLat) minLat = p.lat;
+    if (p.lat > maxLat) maxLat = p.lat;
+    if (p.lng < minLng) minLng = p.lng;
+    if (p.lng > maxLng) maxLng = p.lng;
+  }
+  const cellRadius = getResolutionCellRadius(resolution);
+  const stepDegLat = cellRadius / 111320 * 0.7;
+  const avgLat = (minLat + maxLat) * 0.5;
+  const cosLat = Math.cos(avgLat * Math.PI / 180);
+  const stepDegLng = cellRadius / (111320 * (cosLat === 0 ? 1 : Math.abs(cosLat))) * 0.7;
+  const latSteps = Math.ceil((maxLat - minLat) / stepDegLat);
+  const lngSteps = Math.ceil((maxLng - minLng) / stepDegLng);
+  const estimatedOps = latSteps * lngSteps;
+  if (estimatedOps > maxCells) {
+    throw new RangeError(
+      `polygonToCells: Polygon bounding box covers too many potential cells (${estimatedOps.toLocaleString()}) at resolution ${resolution}. Use a coarser resolution or partition the polygon.`
+    );
+  }
+  const cellIdSet = /* @__PURE__ */ new Set();
+  const results = [];
+  for (let lat = minLat; lat <= maxLat; lat += stepDegLat) {
+    for (let lng = minLng; lng <= maxLng; lng += stepDegLng) {
+      const realLng = crossesAntimeridian && lng > 180 ? lng - 360 : lng;
+      const pt = { lat, lng: realLng };
+      const inside = isPointInPolygon(pt, closedRings);
+      if (inside) {
+        const v = geoToVector3D(pt.lat, pt.lng);
+        const proj = projectToFace(v);
+        const { morton } = barycentricToMorton(proj.u, proj.v, resolution);
+        const cellId = packTriHexId(proj.face, resolution, morton);
+        const key = cellId.toString();
+        if (!cellIdSet.has(key)) {
+          cellIdSet.add(key);
+          if (mode === "covers" || mode === "contains") {
+            const boundary = cellToBoundary(cellId);
+            const allVerticesInside = boundary.every((b) => isPointInPolygon(b, closedRings));
+            if (allVerticesInside) {
+              results.push(cellId);
+            }
+          } else {
+            results.push(cellId);
+          }
+          if (topoCluster !== 0) {
+            defaultTopologyRegistry.setCluster(cellId, topoCluster);
+          }
+        }
+      }
+    }
+  }
+  results.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  return results;
+}
+function polygonToCellsHierarchical(polygonInput, resolution, options) {
+  validateResolution(resolution);
+  return polygonToCells(polygonInput, resolution, options);
+}
+function polygonToCompactedCells(polygonInput, resolution, options) {
+  const cells = polygonToCellsHierarchical(polygonInput, resolution, options);
+  return compactCells(cells);
+}
+
+// src/spatial-metrics.ts
+var EARTH_RADIUS_METERS2 = 63710088e-1;
+var TOTAL_SPHERE_STERADIANS = 4 * Math.PI;
+var ICOSAHEDRON_EDGE_ANGLE_RAD = Math.acos(1 / Math.sqrt(5));
+function sphericalExcess(v1, v2, v3) {
+  const u1 = normalize(v1);
+  const u2 = normalize(v2);
+  const u3 = normalize(v3);
+  const cross = [
+    u2[1] * u3[2] - u2[2] * u3[1],
+    u2[2] * u3[0] - u2[0] * u3[2],
+    u2[0] * u3[1] - u2[1] * u3[0]
+  ];
+  const num = u1[0] * cross[0] + u1[1] * cross[1] + u1[2] * cross[2];
+  const dot12 = u1[0] * u2[0] + u1[1] * u2[1] + u1[2] * u2[2];
+  const dot23 = u2[0] * u3[0] + u2[1] * u3[1] + u2[2] * u3[2];
+  const dot31 = u3[0] * u1[0] + u3[1] * u1[1] + u3[2] * u1[2];
+  const den = 1 + dot12 + dot23 + dot31;
+  return 2 * Math.abs(Math.atan2(num, den));
+}
+function convertAreaFromSteradians(steradians, unit = "m2") {
+  if (unit === "rads2") {
+    return steradians;
+  }
+  const m2 = steradians * EARTH_RADIUS_METERS2 * EARTH_RADIUS_METERS2;
+  if (unit === "km2") {
+    return m2 / 1e6;
+  }
+  return m2;
+}
+function sphericalPolygonArea(coordinates, unit = "m2") {
+  if (!Array.isArray(coordinates) || coordinates.length < 3) {
+    return 0;
+  }
+  let coords = coordinates;
+  const first = coordinates[0];
+  const last = coordinates[coordinates.length - 1];
+  if (coordinates.length > 3 && Math.abs(first.lat - last.lat) < 1e-12 && Math.abs(first.lng - last.lng) < 1e-12) {
+    coords = coordinates.slice(0, -1);
+  }
+  const n = coords.length;
+  if (n < 3) {
+    return 0;
+  }
+  const vectors = coords.map((c) => geoToVector3D(c.lat, c.lng));
+  if (n === 3) {
+    const excess2 = sphericalExcess(vectors[0], vectors[1], vectors[2]);
+    return convertAreaFromSteradians(excess2, unit);
+  }
+  let cx = 0;
+  let cy = 0;
+  let cz = 0;
+  for (let i = 0; i < n; i++) {
+    cx += vectors[i][0];
+    cy += vectors[i][1];
+    cz += vectors[i][2];
+  }
+  const centroid = normalize([cx, cy, cz]);
+  let totalExcess = 0;
+  for (let i = 0; i < n; i++) {
+    const v1 = vectors[i];
+    const v2 = vectors[(i + 1) % n];
+    const cross = [
+      v1[1] * v2[2] - v1[2] * v2[1],
+      v1[2] * v2[0] - v1[0] * v2[2],
+      v1[0] * v2[1] - v1[1] * v2[0]
+    ];
+    const num = centroid[0] * cross[0] + centroid[1] * cross[1] + centroid[2] * cross[2];
+    const dot12 = v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2];
+    const dotC1 = centroid[0] * v1[0] + centroid[1] * v1[1] + centroid[2] * v1[2];
+    const dotC2 = centroid[0] * v2[0] + centroid[1] * v2[1] + centroid[2] * v2[2];
+    const den = 1 + dot12 + dotC1 + dotC2;
+    totalExcess += 2 * Math.atan2(num, den);
+  }
+  const excess = Math.abs(totalExcess);
+  return convertAreaFromSteradians(excess, unit);
+}
+function cellArea(id, unit = "m2") {
+  validateCellId(id);
+  const boundary = isDualCellId(id) ? getHexDualBoundary(id) : cellToBoundary(id);
+  return sphericalPolygonArea(boundary, unit);
+}
+function cellPerimeter(id, unit = "m") {
+  validateCellId(id);
+  const boundary = isDualCellId(id) ? getHexDualBoundary(id) : cellToBoundary(id);
+  const n = boundary.length;
+  let totalMeters = 0;
+  for (let i = 0; i < n; i++) {
+    totalMeters += geodesicDistance(boundary[i], boundary[(i + 1) % n]);
+  }
+  return unit === "km" ? totalMeters / 1e3 : totalMeters;
+}
+function getResolutionAvgArea(resolution, mode = "triangle", unit = "m2") {
+  validateResolution(resolution);
+  const cellCount = mode === "hexDual" ? 10 * Math.pow(4, resolution) + 2 : 20 * Math.pow(4, resolution);
+  const steradians = TOTAL_SPHERE_STERADIANS / cellCount;
+  return convertAreaFromSteradians(steradians, unit);
+}
+function getResolutionAvgEdgeLength(resolution, unit = "m") {
+  validateResolution(resolution);
+  const edgeAngleRad = ICOSAHEDRON_EDGE_ANGLE_RAD / Math.pow(2, resolution);
+  const lengthMeters = edgeAngleRad * EARTH_RADIUS_METERS2;
+  return unit === "km" ? lengthMeters / 1e3 : lengthMeters;
+}
+
+// src/spherical.ts
+function getRingSignedExcess(ring) {
+  const n = ring.length - 1;
+  if (n < 3) return 0;
+  const vectors = [];
+  let cx = 0;
+  let cy = 0;
+  let cz = 0;
+  for (let i = 0; i < n; i++) {
+    const v = geoToVector3D(ring[i].lat, ring[i].lng);
+    vectors.push(v);
+    cx += v[0];
+    cy += v[1];
+    cz += v[2];
+  }
+  const norm = Math.hypot(cx, cy, cz);
+  if (norm < 1e-12) return 0;
+  const centroid = [cx / norm, cy / norm, cz / norm];
+  let totalExcess = 0;
+  for (let i = 0; i < n; i++) {
+    const v1 = vectors[i];
+    const v2 = vectors[(i + 1) % n];
+    const cross = [
+      v1[1] * v2[2] - v1[2] * v2[1],
+      v1[2] * v2[0] - v1[0] * v2[2],
+      v1[0] * v2[1] - v1[1] * v2[0]
+    ];
+    const num = centroid[0] * cross[0] + centroid[1] * cross[1] + centroid[2] * cross[2];
+    const dot12 = v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2];
+    const dotC1 = centroid[0] * v1[0] + centroid[1] * v1[1] + centroid[2] * v1[2];
+    const dotC2 = centroid[0] * v2[0] + centroid[1] * v2[1] + centroid[2] * v2[2];
+    const den = 1 + dot12 + dotC1 + dotC2;
+    totalExcess += 2 * Math.atan2(num, den);
+  }
+  return totalExcess;
+}
+function isPointInSphericalRing(point, ring) {
+  return isVectorInSphericalRing(geoToVector3D(point.lat, point.lng), ring);
+}
+function isVectorInSphericalRing(P, ring) {
+  let totalAngle = 0;
+  const n = ring.length - 1;
+  for (let i = 0; i < n; i++) {
+    const A2 = geoToVector3D(ring[i].lat, ring[i].lng);
+    const B2 = geoToVector3D(ring[i + 1].lat, ring[i + 1].lng);
+    const crossX = A2[1] * B2[2] - A2[2] * B2[1];
+    const crossY = A2[2] * B2[0] - A2[0] * B2[2];
+    const crossZ = A2[0] * B2[1] - A2[1] * B2[0];
+    const crossDotP = P[0] * crossX + P[1] * crossY + P[2] * crossZ;
+    const dotAB = A2[0] * B2[0] + A2[1] * B2[1] + A2[2] * B2[2];
+    const dotAP = A2[0] * P[0] + A2[1] * P[1] + A2[2] * P[2];
+    const dotBP = B2[0] * P[0] + B2[1] * P[1] + B2[2] * P[2];
+    totalAngle += Math.atan2(crossDotP, dotAB - dotAP * dotBP);
+  }
+  return Math.abs(totalAngle) > Math.PI;
+}
+function getHoleTestPoint(holeRing) {
+  const A2 = geoToVector3D(holeRing[0].lat, holeRing[0].lng);
+  const B2 = geoToVector3D(holeRing[1].lat, holeRing[1].lng);
+  const M = normalize([A2[0] + B2[0], A2[1] + B2[1], A2[2] + B2[2]]);
+  const T = [B2[0] - A2[0], B2[1] - A2[1], B2[2] - A2[2]];
+  const inward = normalize(crossProduct(T, M));
+  const testPt3D = normalize([
+    M[0] + 1e-4 * inward[0],
+    M[1] + 1e-4 * inward[1],
+    M[2] + 1e-4 * inward[2]
+  ]);
+  return vector3DToGeo(testPt3D);
+}
+function getTurnAngle(prev, curr, cand) {
+  const V = geoToVector3D(curr.lat, curr.lng);
+  const P = geoToVector3D(prev.lat, prev.lng);
+  const C = geoToVector3D(cand.lat, cand.lng);
+  const tIn = [V[0] - P[0], V[1] - P[1], V[2] - P[2]];
+  const tOut = [C[0] - V[0], C[1] - V[1], C[2] - V[2]];
+  const u = normalize([
+    tIn[0] - dotProduct(tIn, V) * V[0],
+    tIn[1] - dotProduct(tIn, V) * V[1],
+    tIn[2] - dotProduct(tIn, V) * V[2]
+  ]);
+  const w = normalize([
+    tOut[0] - dotProduct(tOut, V) * V[0],
+    tOut[1] - dotProduct(tOut, V) * V[1],
+    tOut[2] - dotProduct(tOut, V) * V[2]
+  ]);
+  const uPerp = crossProduct(V, u);
+  const x = dotProduct(w, u);
+  const y = dotProduct(w, uPerp);
+  return Math.atan2(y, x);
+}
+
+// src/bounds.ts
+var RAD2DEG2 = 180 / Math.PI;
+var NORTH_POLE = [0, 0, 1];
+var SOUTH_POLE = [0, 0, -1];
+var PARALLEL_STEP_DEG = 0.5;
+var POLE_EPS_DEG = 1e-9;
+var EPS = 1e-12;
+function clampUnit(x) {
+  return Math.max(-1, Math.min(1, x));
+}
+function latFromZ(z) {
+  return Math.asin(clampUnit(z)) * RAD2DEG2;
+}
+function isOnMinorArc(p, a, b, n) {
+  return dotProduct(crossProduct(a, p), n) >= -EPS && dotProduct(crossProduct(p, b), n) >= -EPS;
+}
+function arcLatExtrema(a, b) {
+  const latA = latFromZ(a[2]);
+  const latB = latFromZ(b[2]);
+  let minLat = Math.min(latA, latB);
+  let maxLat = Math.max(latA, latB);
+  const nRaw = crossProduct(a, b);
+  const nLen = Math.hypot(nRaw[0], nRaw[1], nRaw[2]);
+  if (nLen < EPS) {
+    return [minLat, maxLat];
+  }
+  const n = [nRaw[0] / nLen, nRaw[1] / nLen, nRaw[2] / nLen];
+  const px = -n[0] * n[2];
+  const py = -n[1] * n[2];
+  const pz = 1 - n[2] * n[2];
+  const pLen = Math.hypot(px, py, pz);
+  if (pLen < EPS) {
+    return [minLat, maxLat];
+  }
+  const pMax = [px / pLen, py / pLen, pz / pLen];
+  const pMin = [-pMax[0], -pMax[1], -pMax[2]];
+  if (isOnMinorArc(pMax, a, b, n)) {
+    maxLat = Math.max(maxLat, latFromZ(pMax[2]));
+  }
+  if (isOnMinorArc(pMin, a, b, n)) {
+    minLat = Math.min(minLat, latFromZ(pMin[2]));
+  }
+  return [minLat, maxLat];
+}
+function pushEdgeLngIntervals(out, lngA, lngB) {
+  let delta = lngB - lngA;
+  if (delta > 180) delta -= 360;
+  if (delta < -180) delta += 360;
+  if (delta >= 0) {
+    const end = lngA + delta;
+    if (end <= 180) {
+      out.push([lngA, end]);
+    } else {
+      out.push([lngA, 180], [-180, end - 360]);
+    }
+  } else {
+    const start = lngA + delta;
+    if (start >= -180) {
+      out.push([start, lngA]);
+    } else {
+      out.push([start + 360, 180], [-180, lngA]);
+    }
+  }
+}
+function mergeLongitudeIntervals(intervals) {
+  if (intervals.length === 0) return [-180, 180];
+  const sorted = [...intervals].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const merged = [[sorted[0][0], sorted[0][1]]];
+  for (let i = 1; i < sorted.length; i++) {
+    const curr = merged[merged.length - 1];
+    const next = sorted[i];
+    if (next[0] <= curr[1] + EPS) {
+      if (next[1] > curr[1]) curr[1] = next[1];
+    } else {
+      merged.push([next[0], next[1]]);
+    }
+  }
+  if (merged.length === 1) {
+    return merged[0];
+  }
+  let maxGap = -1;
+  let gapStart = 0;
+  let gapEnd = 0;
+  for (let i = 0; i < merged.length; i++) {
+    const a = merged[i];
+    const b = merged[(i + 1) % merged.length];
+    const gap = i === merged.length - 1 ? b[0] + 360 - a[1] : b[0] - a[1];
+    if (gap > maxGap) {
+      maxGap = gap;
+      gapStart = a[1];
+      gapEnd = b[0];
+    }
+  }
+  if (maxGap <= EPS) {
+    return [-180, 180];
+  }
+  return [gapEnd, gapStart];
+}
+function boundaryForCell(id, mode) {
+  const effectiveMode = mode ?? (isDualCellId(id) ? "hexDual" : "triangle");
+  if (effectiveMode === "hexDual") {
+    return getHexDualBoundary(id);
+  }
+  if (!isPrimalCellId(id)) {
+    throw new TypeError(
+      `Expected primal triangle cell ID in 'triangle' mode, received dual ID 0x${id.toString(16)}`
+    );
+  }
+  return cellToBoundary(id);
+}
+function boundaryBBox(boundary) {
+  const n = boundary.length;
+  const vectors = boundary.map((c) => geoToVector3D(c.lat, c.lng));
+  const closedRing = [...boundary, boundary[0]];
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  const lngIntervals = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const [eMinLat, eMaxLat] = arcLatExtrema(vectors[i], vectors[j]);
+    if (eMinLat < minLat) minLat = eMinLat;
+    if (eMaxLat > maxLat) maxLat = eMaxLat;
+    pushEdgeLngIntervals(lngIntervals, boundary[i].lng, boundary[j].lng);
+  }
+  let touchesPole = false;
+  if (maxLat >= 90 - POLE_EPS_DEG || isVectorInSphericalRing(NORTH_POLE, closedRing)) {
+    maxLat = 90;
+    touchesPole = true;
+  }
+  if (minLat <= -90 + POLE_EPS_DEG || isVectorInSphericalRing(SOUTH_POLE, closedRing)) {
+    minLat = -90;
+    touchesPole = true;
+  }
+  if (touchesPole) {
+    return { bbox: [-180, minLat, 180, maxLat], touchesPole: true };
+  }
+  const [minLng, maxLng] = mergeLongitudeIntervals(lngIntervals);
+  return { bbox: [minLng, minLat, maxLng, maxLat], touchesPole: false };
+}
+function validateBBox(bbox) {
+  if (!Array.isArray(bbox) || bbox.length !== 4) {
+    throw new TypeError("BBox must be a 4-element tuple [minLng, minLat, maxLng, maxLat]");
+  }
+  const [minLng, minLat, maxLng, maxLat] = bbox;
+  if (!Number.isFinite(minLng) || !Number.isFinite(minLat) || !Number.isFinite(maxLng) || !Number.isFinite(maxLat)) {
+    throw new TypeError(`BBox coordinates must be finite numbers. Received [${bbox.join(", ")}]`);
+  }
+  if (minLat < -90 || maxLat > 90 || minLat > maxLat) {
+    throw new RangeError(
+      `Invalid BBox latitude bounds: minLat=${minLat}, maxLat=${maxLat} (expected -90 <= minLat <= maxLat <= 90)`
+    );
+  }
+  if (minLng < -180 || minLng > 180 || maxLng < -180 || maxLng > 180) {
+    throw new RangeError(
+      `Invalid BBox longitude bounds: minLng=${minLng}, maxLng=${maxLng} (expected [-180, 180])`
+    );
+  }
+}
+function buildBBoxRing(minLng, minLat, maxLng, maxLat) {
+  const steps = Math.max(1, Math.ceil((maxLng - minLng) / PARALLEL_STEP_DEG));
+  const ring = [];
+  for (let i = 0; i <= steps; i++) {
+    const lng = i === steps ? maxLng : minLng + (maxLng - minLng) * i / steps;
+    ring.push({ lat: minLat, lng });
+  }
+  for (let i = steps; i >= 0; i--) {
+    const lng = i === 0 ? minLng : minLng + (maxLng - minLng) * i / steps;
+    ring.push({ lat: maxLat, lng });
+  }
+  ring.push({ lat: minLat, lng: minLng });
+  return ring;
+}
+function cellToBBox(id, mode) {
+  validateCellId(id);
+  return boundaryBBox(boundaryForCell(id, mode)).bbox;
+}
+function cellsToBBox(cells, mode) {
+  if (!Array.isArray(cells) || cells.length === 0) {
+    throw new RangeError("cellsToBBox requires a non-empty array of TriHexId values");
+  }
+  for (const id of cells) {
+    validateCellId(id);
+  }
+  validateHomogeneousType(cells);
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let touchesPole = false;
+  const lngIntervals = [];
+  for (const id of cells) {
+    const { bbox, touchesPole: cellPole } = boundaryBBox(boundaryForCell(id, mode));
+    if (bbox[1] < minLat) minLat = bbox[1];
+    if (bbox[3] > maxLat) maxLat = bbox[3];
+    if (cellPole) {
+      touchesPole = true;
+    } else if (bbox[0] > bbox[2]) {
+      lngIntervals.push([bbox[0], 180], [-180, bbox[2]]);
+    } else {
+      lngIntervals.push([bbox[0], bbox[2]]);
+    }
+  }
+  if (touchesPole) {
+    return [-180, minLat, 180, maxLat];
+  }
+  const [minLng, maxLng] = mergeLongitudeIntervals(lngIntervals);
+  return [minLng, minLat, maxLng, maxLat];
+}
+function cellsToCentroid(cells, options) {
+  if (!Array.isArray(cells) || cells.length === 0) {
+    throw new RangeError("cellsToCentroid requires a non-empty array of TriHexId values");
+  }
+  for (const id of cells) {
+    validateCellId(id);
+  }
+  validateHomogeneousType(cells);
+  const weights = options?.weights;
+  if (Array.isArray(weights) && weights.length !== cells.length) {
+    throw new RangeError(
+      `Weights array length (${weights.length}) must match cells length (${cells.length})`
+    );
+  }
+  let sx = 0;
+  let sy = 0;
+  let sz = 0;
+  for (let i = 0; i < cells.length; i++) {
+    const id = cells[i];
+    let w;
+    if (weights === void 0) {
+      w = cellArea(id, "rads2");
+    } else if (Array.isArray(weights)) {
+      w = weights[i];
+    } else {
+      w = weights.get(id) ?? 0;
+    }
+    if (typeof w !== "number" || !Number.isFinite(w) || w < 0) {
+      throw new RangeError(`Cell weight must be a finite non-negative number. Received ${w}`);
+    }
+    if (w === 0) continue;
+    const center = isDualCellId(id) ? getHexDual(id).center : cellToLatLng(id);
+    const v = geoToVector3D(center.lat, center.lng);
+    sx += w * v[0];
+    sy += w * v[1];
+    sz += w * v[2];
+  }
+  const len = Math.hypot(sx, sy, sz);
+  if (len < EPS) {
+    throw new RangeError("Centroid is undefined (cell vectors cancel out or total weight is zero)");
+  }
+  return vector3DToGeo(normalize([sx, sy, sz]));
+}
+function bboxToCells(bbox, resolution, options) {
+  validateBBox(bbox);
+  validateResolution(resolution);
+  const [minLng, minLat, maxLng, maxLat] = bbox;
+  const effectiveOptions = { mode: "intersects", ...options };
+  if (minLng <= maxLng) {
+    return polygonToCells(
+      buildBBoxRing(minLng, minLat, maxLng, maxLat),
+      resolution,
+      effectiveOptions
+    );
+  }
+  const east = polygonToCells(
+    buildBBoxRing(minLng, minLat, 180, maxLat),
+    resolution,
+    effectiveOptions
+  );
+  const west = polygonToCells(
+    buildBBoxRing(-180, minLat, maxLng, maxLat),
+    resolution,
+    effectiveOptions
+  );
+  const merged = Array.from(/* @__PURE__ */ new Set([...east, ...west]));
+  merged.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
+  return merged;
+}
+function cellsToBigInt64Array(cells) {
+  if (!Array.isArray(cells)) {
+    throw new TypeError("cellsToBigInt64Array expects an array of TriHexId values");
+  }
+  const out = new BigInt64Array(cells.length);
+  for (let i = 0; i < cells.length; i++) {
+    validateCellId(cells[i]);
+    out[i] = cells[i];
+  }
+  return out;
+}
+function bigInt64ArrayToCells(arr) {
+  if (!(arr instanceof BigInt64Array)) {
+    throw new TypeError("bigInt64ArrayToCells expects a BigInt64Array");
+  }
+  const out = new Array(arr.length);
+  for (let i = 0; i < arr.length; i++) {
+    const id = arr[i];
+    validateCellId(id);
+    out[i] = id;
+  }
+  return out;
+}
+
 // src/directed-edge.ts
 function isDirectedEdge(id) {
   if (typeof id !== "bigint") return false;
@@ -1654,64 +2422,6 @@ function getDirectedEdgeLength(edgeId) {
   validateDirectedEdge(edgeId);
   const [p1, p2] = getDirectedEdgeBoundary(edgeId);
   return geodesicDistance(p1, p2);
-}
-
-// src/network-metric.ts
-var TopologyPartitionRegistry = class {
-  partitions = /* @__PURE__ */ new Map();
-  setCluster(id, clusterId) {
-    if (!Number.isInteger(clusterId) || clusterId < 0 || clusterId > 4095) {
-      throw new RangeError(
-        `Topology cluster ID ${clusterId} is invalid. Must be an integer between 0 and 4095`
-      );
-    }
-    this.partitions.set(id.toString(), clusterId);
-  }
-  getCluster(id) {
-    return this.partitions.get(id.toString()) ?? 0;
-  }
-  isSamePartition(idA, idB) {
-    return this.getCluster(idA) === this.getCluster(idB);
-  }
-  clear() {
-    this.partitions.clear();
-  }
-  get size() {
-    return this.partitions.size;
-  }
-};
-var defaultTopologyRegistry = new TopologyPartitionRegistry();
-function getTopologyCluster(id, registry = defaultTopologyRegistry) {
-  return registry.getCluster(id);
-}
-function setTopologyCluster(id, clusterId, registry = defaultTopologyRegistry) {
-  registry.setCluster(id, clusterId);
-}
-function withTopologyCluster(id, clusterId, registry = defaultTopologyRegistry) {
-  registry.setCluster(id, clusterId);
-  return id;
-}
-function isSameCluster(idA, idB, registry = defaultTopologyRegistry) {
-  return registry.isSamePartition(idA, idB);
-}
-function effectiveDistance(idA, idB, params = {}, costMatrix, registry = defaultTopologyRegistry) {
-  const alpha = params.alpha ?? 1;
-  const beta = params.beta ?? 1;
-  const coordA = cellToLatLng(idA);
-  const coordB = cellToLatLng(idB);
-  const geoDist = geodesicDistance(coordA, coordB);
-  if (costMatrix) {
-    const pairKey = `${idA.toString()}:${idB.toString()}`;
-    const reverseKey = `${idB.toString()}:${idA.toString()}`;
-    const cost = costMatrix.get(pairKey) ?? costMatrix.get(reverseKey);
-    if (cost !== void 0) {
-      return alpha * geoDist + beta * cost;
-    }
-  }
-  const samePartition = isSameCluster(idA, idB, registry);
-  const penalty = params.barrierPenaltyMeters ?? 3e3;
-  const clusterPenalty = samePartition ? 0 : penalty;
-  return alpha * geoDist + beta * clusterPenalty;
 }
 
 // src/serialization.ts
@@ -2198,6 +2908,184 @@ var DispatchEngine = class {
   }
 };
 
+// src/spatial-union.ts
+function quantizeCoord(c) {
+  let lng = c.lng;
+  while (lng < -180) lng += 360;
+  while (lng >= 180) lng -= 360;
+  return `${c.lat.toFixed(7)},${lng.toFixed(7)}`;
+}
+function cellsToMultiPolygon(cells, mode) {
+  if (!Array.isArray(cells) || cells.length === 0) {
+    return {
+      type: "MultiPolygon",
+      coordinates: []
+    };
+  }
+  for (const c of cells) {
+    validateCellId(c);
+  }
+  const uniqueCells = Array.from(new Set(cells));
+  validateHomogeneousType(uniqueCells);
+  const effectiveMode = mode ?? (isDualCellId(uniqueCells[0]) ? "hexDual" : "triangle");
+  if (effectiveMode === "hexDual") {
+    for (const c of uniqueCells) {
+      if (!isDualCellId(c)) {
+        throw new TypeError(
+          `Expected dual Voronoi cell ID in 'hexDual' mode, received primal ID 0x${c.toString(16)}`
+        );
+      }
+    }
+    validateSameResolution(uniqueCells);
+  } else {
+    for (const c of uniqueCells) {
+      if (!isPrimalCellId(c)) {
+        throw new TypeError(
+          `Expected primal triangle cell ID in 'triangle' mode, received dual ID 0x${c.toString(16)}`
+        );
+      }
+    }
+  }
+  let normalizedCells = uniqueCells;
+  if (effectiveMode === "triangle") {
+    let maxRes = 0;
+    for (const c of uniqueCells) {
+      const { resolution } = unpackTriHexId(c);
+      if (resolution > maxRes) maxRes = resolution;
+    }
+    const hasMixedRes = uniqueCells.some((c) => unpackTriHexId(c).resolution < maxRes);
+    if (hasMixedRes) {
+      normalizedCells = uncompactCells(uniqueCells, maxRes);
+    }
+  }
+  const edges = /* @__PURE__ */ new Map();
+  for (const cellId of normalizedCells) {
+    const boundary = effectiveMode === "hexDual" ? getHexDualBoundary(cellId) : cellToBoundary(cellId);
+    const k = boundary.length;
+    for (let i = 0; i < k; i++) {
+      const p1 = boundary[i];
+      const p2 = boundary[(i + 1) % k];
+      const k1 = quantizeCoord(p1);
+      const k2 = quantizeCoord(p2);
+      if (k1 === k2) continue;
+      const edgeKey = `${k1}->${k2}`;
+      const revKey = `${k2}->${k1}`;
+      if (edges.has(revKey)) {
+        edges.delete(revKey);
+      } else {
+        edges.set(edgeKey, { from: p1, to: p2, k1, k2 });
+      }
+    }
+  }
+  if (edges.size === 0) {
+    return {
+      type: "MultiPolygon",
+      coordinates: []
+    };
+  }
+  const adjacency = /* @__PURE__ */ new Map();
+  for (const [, edge] of edges) {
+    if (!adjacency.has(edge.k1)) {
+      adjacency.set(edge.k1, []);
+    }
+    adjacency.get(edge.k1).push(edge);
+  }
+  const rawRings = [];
+  while (edges.size > 0) {
+    const startEdge = edges.values().next().value;
+    edges.delete(`${startEdge.k1}->${startEdge.k2}`);
+    const ring = [startEdge.from];
+    let curr = startEdge;
+    while (true) {
+      ring.push(curr.to);
+      const candidates = adjacency.get(curr.k2) || [];
+      const available = candidates.filter((cand) => edges.has(`${cand.k1}->${cand.k2}`));
+      if (available.length === 0) {
+        break;
+      }
+      let nextEdge;
+      if (available.length === 1) {
+        nextEdge = available[0];
+      } else {
+        let bestEdge = available[0];
+        let minAngle = getTurnAngle(curr.from, curr.to, bestEdge.to);
+        for (let i = 1; i < available.length; i++) {
+          const angle = getTurnAngle(curr.from, curr.to, available[i].to);
+          if (angle < minAngle) {
+            minAngle = angle;
+            bestEdge = available[i];
+          }
+        }
+        nextEdge = bestEdge;
+      }
+      edges.delete(`${nextEdge.k1}->${nextEdge.k2}`);
+      curr = nextEdge;
+      if (curr.k2 === quantizeCoord(ring[0])) {
+        ring.push(curr.to);
+        break;
+      }
+    }
+    if (ring.length >= 4) {
+      rawRings.push(ring);
+    }
+  }
+  const exteriorRings = [];
+  const holeRings = [];
+  for (const ring of rawRings) {
+    const signedExcess = getRingSignedExcess(ring);
+    if (signedExcess > 0) {
+      exteriorRings.push({ ring, area: signedExcess });
+    } else if (signedExcess < 0) {
+      holeRings.push(ring);
+    }
+  }
+  if (exteriorRings.length === 0 && holeRings.length > 0) {
+    const sorted = [...holeRings].sort(
+      (a, b) => Math.abs(getRingSignedExcess(b)) - Math.abs(getRingSignedExcess(a))
+    );
+    exteriorRings.push({
+      ring: sorted[0].slice().reverse(),
+      area: Math.abs(getRingSignedExcess(sorted[0]))
+    });
+    holeRings.splice(holeRings.indexOf(sorted[0]), 1);
+  }
+  const polygons = exteriorRings.map(({ ring, area }) => ({
+    exterior: ring.map((c) => [c.lng, c.lat]),
+    holes: [],
+    rawRing: ring,
+    area
+  }));
+  for (const hole of holeRings) {
+    const testPoint = getHoleTestPoint(hole);
+    const holeCoords = hole.map((c) => [c.lng, c.lat]);
+    const containing = polygons.filter((p) => isPointInSphericalRing(testPoint, p.rawRing));
+    if (containing.length === 1) {
+      containing[0].holes.push(holeCoords);
+    } else if (containing.length > 1) {
+      containing.sort((a, b) => a.area - b.area);
+      containing[0].holes.push(holeCoords);
+    } else if (polygons.length > 0) {
+      polygons[0].holes.push(holeCoords);
+    }
+  }
+  const coordinates = polygons.map((p) => [p.exterior, ...p.holes]);
+  return {
+    type: "MultiPolygon",
+    coordinates
+  };
+}
+function cellsToMultiPolygonFeature(cells, properties = {}, mode) {
+  const geometry = cellsToMultiPolygon(cells, mode);
+  return {
+    type: "Feature",
+    geometry,
+    properties: {
+      cellCount: cells.length,
+      ...properties
+    }
+  };
+}
+
 // src/geojson.ts
 function cellToGeoJSON(id) {
   validateCellId(id);
@@ -2455,193 +3343,6 @@ function gridPath(origin, destination, options) {
     currB = backwardParents.get(currB.toString()) ?? null;
   }
   return [...pathForward, ...pathBackward];
-}
-
-// src/rasterization.ts
-function getResolutionCellRadius(resolution) {
-  const boundedRes = Math.max(0, Math.min(BIT_LAYOUT.MAX_RESOLUTION, resolution));
-  return 4041451 / (1 << boundedRes);
-}
-function isPointInRing(point, ring) {
-  let inside = false;
-  const n = ring.length;
-  let pLng = point.lng;
-  let crossesAntimeridian = false;
-  for (let i = 0; i < n - 1; i++) {
-    if (Math.abs(ring[i].lng - ring[i + 1].lng) > 180) {
-      crossesAntimeridian = true;
-      break;
-    }
-  }
-  const normRing = crossesAntimeridian ? ring.map((p) => ({ lat: p.lat, lng: p.lng < 0 ? p.lng + 360 : p.lng })) : ring;
-  if (crossesAntimeridian && pLng < 0) {
-    pLng += 360;
-  }
-  for (let i = 0, j = n - 1; i < n; j = i++) {
-    const xi = normRing[i].lng;
-    const yi = normRing[i].lat;
-    const xj = normRing[j].lng;
-    const yj = normRing[j].lat;
-    const intersect = yi > point.lat !== yj > point.lat && pLng < (xj - xi) * (point.lat - yi) / (yj - yi) + xi;
-    if (intersect) inside = !inside;
-  }
-  return inside;
-}
-function isPointInPolygon(point, rings) {
-  if (rings.length === 0 || rings[0].length < 3) return false;
-  if (!isPointInRing(point, rings[0])) {
-    return false;
-  }
-  for (let h = 1; h < rings.length; h++) {
-    if (isPointInRing(point, rings[h])) {
-      return false;
-    }
-  }
-  return true;
-}
-function lineStringToCells(coordinates, resolution, topoCluster = 0) {
-  if (!Array.isArray(coordinates) || coordinates.length < 2) {
-    throw new TypeError("lineStringToCells requires an array of at least 2 GeoCoord waypoints");
-  }
-  validateResolution(resolution);
-  for (const c of coordinates) {
-    validateCoordinates(c.lat, c.lng);
-  }
-  const cellRadius = getResolutionCellRadius(resolution);
-  const stepMeters = Math.max(2, cellRadius * 0.4);
-  const result = [];
-  let lastCell = null;
-  for (let i = 0; i < coordinates.length - 1; i++) {
-    const p1 = coordinates[i];
-    const p2 = coordinates[i + 1];
-    const dist = geodesicDistance(p1, p2);
-    const steps = Math.max(1, Math.ceil(dist / stepMeters));
-    const v1 = geoToVector3D(p1.lat, p1.lng);
-    const v2 = geoToVector3D(p2.lat, p2.lng);
-    for (let s = 0; s <= steps; s++) {
-      if (s === 0 && i > 0) continue;
-      const t = s / steps;
-      const v = slerp(v1, v2, t);
-      const proj = projectToFace(v);
-      const { morton } = barycentricToMorton(proj.u, proj.v, resolution);
-      const cellId = packTriHexId(proj.face, resolution, morton);
-      if (topoCluster !== 0) {
-        defaultTopologyRegistry.setCluster(cellId, topoCluster);
-      }
-      if (lastCell === null || cellId !== lastCell) {
-        result.push(cellId);
-        lastCell = cellId;
-      }
-    }
-  }
-  return result;
-}
-function polygonToCells(polygonInput, resolution, options) {
-  validateResolution(resolution);
-  let rings;
-  let topoCluster = 0;
-  let mode = "intersects";
-  let maxCells = 2e5;
-  if (typeof options === "number") {
-    topoCluster = options;
-  } else if (options && typeof options === "object") {
-    topoCluster = options.topoCluster ?? 0;
-    mode = options.mode ?? "intersects";
-    maxCells = options.maxCells ?? 2e5;
-  }
-  if (Array.isArray(polygonInput) && polygonInput.length > 0 && Array.isArray(polygonInput[0])) {
-    rings = polygonInput;
-  } else if (Array.isArray(polygonInput)) {
-    rings = [polygonInput];
-  } else {
-    throw new TypeError("polygonToCells requires an array of GeoCoord or GeoCoord[][]");
-  }
-  if (rings.length === 0 || rings[0].length < 3) {
-    throw new RangeError("polygonToCells requires a closed polygon of at least 3 vertices");
-  }
-  const closedRings = rings.map((ring) => {
-    const closed = [...ring];
-    const first = closed[0];
-    const last = closed[closed.length - 1];
-    if (first.lat !== last.lat || first.lng !== last.lng) {
-      closed.push({ lat: first.lat, lng: first.lng });
-    }
-    return closed;
-  });
-  const outerRing = closedRings[0];
-  let crossesAntimeridian = false;
-  for (let i = 0; i < outerRing.length - 1; i++) {
-    if (Math.abs(outerRing[i].lng - outerRing[i + 1].lng) > 180) {
-      crossesAntimeridian = true;
-      break;
-    }
-  }
-  const normOuter = crossesAntimeridian ? outerRing.map((p) => ({ lat: p.lat, lng: p.lng < 0 ? p.lng + 360 : p.lng })) : outerRing;
-  let minLat = Infinity;
-  let maxLat = -Infinity;
-  let minLng = Infinity;
-  let maxLng = -Infinity;
-  for (const p of normOuter) {
-    validateCoordinates(p.lat, crossesAntimeridian && p.lng > 180 ? p.lng - 360 : p.lng);
-    if (p.lat < minLat) minLat = p.lat;
-    if (p.lat > maxLat) maxLat = p.lat;
-    if (p.lng < minLng) minLng = p.lng;
-    if (p.lng > maxLng) maxLng = p.lng;
-  }
-  const cellRadius = getResolutionCellRadius(resolution);
-  const stepDegLat = cellRadius / 111320 * 0.7;
-  const avgLat = (minLat + maxLat) * 0.5;
-  const cosLat = Math.cos(avgLat * Math.PI / 180);
-  const stepDegLng = cellRadius / (111320 * (cosLat === 0 ? 1 : Math.abs(cosLat))) * 0.7;
-  const latSteps = Math.ceil((maxLat - minLat) / stepDegLat);
-  const lngSteps = Math.ceil((maxLng - minLng) / stepDegLng);
-  const estimatedOps = latSteps * lngSteps;
-  if (estimatedOps > maxCells) {
-    throw new RangeError(
-      `polygonToCells: Polygon bounding box covers too many potential cells (${estimatedOps.toLocaleString()}) at resolution ${resolution}. Use a coarser resolution or partition the polygon.`
-    );
-  }
-  const cellIdSet = /* @__PURE__ */ new Set();
-  const results = [];
-  for (let lat = minLat; lat <= maxLat; lat += stepDegLat) {
-    for (let lng = minLng; lng <= maxLng; lng += stepDegLng) {
-      const realLng = crossesAntimeridian && lng > 180 ? lng - 360 : lng;
-      const pt = { lat, lng: realLng };
-      const inside = isPointInPolygon(pt, closedRings);
-      if (inside) {
-        const v = geoToVector3D(pt.lat, pt.lng);
-        const proj = projectToFace(v);
-        const { morton } = barycentricToMorton(proj.u, proj.v, resolution);
-        const cellId = packTriHexId(proj.face, resolution, morton);
-        const key = cellId.toString();
-        if (!cellIdSet.has(key)) {
-          cellIdSet.add(key);
-          if (mode === "covers" || mode === "contains") {
-            const boundary = cellToBoundary(cellId);
-            const allVerticesInside = boundary.every((b) => isPointInPolygon(b, closedRings));
-            if (allVerticesInside) {
-              results.push(cellId);
-            }
-          } else {
-            results.push(cellId);
-          }
-          if (topoCluster !== 0) {
-            defaultTopologyRegistry.setCluster(cellId, topoCluster);
-          }
-        }
-      }
-    }
-  }
-  results.sort((a, b) => a < b ? -1 : a > b ? 1 : 0);
-  return results;
-}
-function polygonToCellsHierarchical(polygonInput, resolution, options) {
-  validateResolution(resolution);
-  return polygonToCells(polygonInput, resolution, options);
-}
-function polygonToCompactedCells(polygonInput, resolution, options) {
-  const cells = polygonToCellsHierarchical(polygonInput, resolution, options);
-  return compactCells(cells);
 }
 
 // src/routing.ts
@@ -3408,6 +4109,90 @@ var TriHex = class {
     return gridPath(origin, destination, options);
   }
   /**
+   * Computes the exact solid angle (in steradians) of a spherical triangle using Van Oosterom & Strackee formula.
+   */
+  static sphericalExcess(v1, v2, v3) {
+    return sphericalExcess(v1, v2, v3);
+  }
+  /**
+   * Computes the exact spherical surface area of any spherical polygon boundary.
+   */
+  static sphericalPolygonArea(coordinates, unit) {
+    return sphericalPolygonArea(coordinates, unit);
+  }
+  /**
+   * Computes the exact spherical surface area of any TriHex cell (primal triangle or dual Voronoi cell).
+   */
+  static cellArea(id, unit) {
+    return cellArea(id, unit);
+  }
+  /**
+   * Computes the exact spherical perimeter (total boundary edge length) of a TriHex cell.
+   */
+  static cellPerimeter(id, unit) {
+    return cellPerimeter(id, unit);
+  }
+  /**
+   * Returns the theoretical average surface area of cells at a given resolution.
+   */
+  static getResolutionAvgArea(resolution, mode, unit) {
+    return getResolutionAvgArea(resolution, mode, unit);
+  }
+  /**
+   * Returns the theoretical average edge length of primal triangular cells at a given resolution.
+   */
+  static getResolutionAvgEdgeLength(resolution, unit) {
+    return getResolutionAvgEdgeLength(resolution, unit);
+  }
+  /**
+   * Dissolves a collection of TriHex cells into a standard RFC 7946 GeoJSON MultiPolygon geometry.
+   */
+  static cellsToMultiPolygon(cells, mode) {
+    return cellsToMultiPolygon(cells, mode);
+  }
+  /**
+   * Dissolves a collection of TriHex cells into an RFC 7946 GeoJSON Feature<MultiPolygon>.
+   */
+  static cellsToMultiPolygonFeature(cells, properties, mode) {
+    return cellsToMultiPolygonFeature(cells, properties, mode);
+  }
+  /**
+   * Computes the exact RFC 7946 bounding box `[minLng, minLat, maxLng, maxLat]` of a single cell.
+   */
+  static cellToBBox(id, mode) {
+    return cellToBBox(id, mode);
+  }
+  /**
+   * Computes the minimum RFC 7946 bounding box enclosing a set of TriHex cells.
+   */
+  static cellsToBBox(cells, mode) {
+    return cellsToBBox(cells, mode);
+  }
+  /**
+   * Computes the area-weighted (or custom-weighted) spherical centroid of a set of TriHex cells.
+   */
+  static cellsToCentroid(cells, options) {
+    return cellsToCentroid(cells, options);
+  }
+  /**
+   * Returns all primal TriHex cells covering an RFC 7946 bounding box at the given resolution.
+   */
+  static bboxToCells(bbox, resolution, options) {
+    return bboxToCells(bbox, resolution, options);
+  }
+  /**
+   * Converts an array of TriHexIds into a validated `BigInt64Array` for zero-copy Arrow/Parquet use.
+   */
+  static cellsToBigInt64Array(cells) {
+    return cellsToBigInt64Array(cells);
+  }
+  /**
+   * Converts a `BigInt64Array` back into a validated array of TriHexIds.
+   */
+  static bigInt64ArrayToCells(arr) {
+    return bigInt64ArrayToCells(arr);
+  }
+  /**
    * Creates an instance of the Multi-Tier Mobility Dispatch Engine
    */
   static createDispatchEngine(options) {
@@ -3420,6 +4205,7 @@ export {
   BIT_LAYOUT,
   DEFAULT_SHARD_RESOLUTION,
   DispatchEngine,
+  EARTH_RADIUS_METERS2 as EARTH_RADIUS_METERS,
   EDGE_BIT_LAYOUT,
   FACE_CENTROIDS,
   FACE_EDGE_NEIGHBORS,
@@ -3439,9 +4225,14 @@ export {
   VERTEX_FACES,
   VersionedRoadGraph,
   barycentricToMorton,
+  bboxToCells,
+  bigInt64ArrayToCells,
   bigIntReplacer,
+  cellArea,
   cellDisk,
   cellDiskDistances,
+  cellPerimeter,
+  cellToBBox,
   cellToBoundary,
   cellToChildren,
   cellToChildrenRange,
@@ -3449,7 +4240,12 @@ export {
   cellToLatLng,
   cellToParent,
   cellToString,
+  cellsToBBox,
+  cellsToBigInt64Array,
+  cellsToCentroid,
   cellsToGeoJSON,
+  cellsToMultiPolygon,
+  cellsToMultiPolygonFeature,
   compactCells,
   createHighwayTopology,
   createRiverBarrierTopology,
@@ -3484,6 +4280,8 @@ export {
   getHexDualBoundary,
   getHexNeighbors,
   getPentagonCells,
+  getResolutionAvgArea,
+  getResolutionAvgEdgeLength,
   getResolutionCellRadius,
   getResolutionDualCells,
   getSpatialShard,
@@ -3515,6 +4313,8 @@ export {
   projectToFace,
   setTopologyCluster,
   slerp,
+  sphericalExcess,
+  sphericalPolygonArea,
   stringToCell,
   uncompactCells,
   unpackDualCellId,

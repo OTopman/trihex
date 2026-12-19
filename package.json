@@ -19,10 +19,13 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "tsc && esbuild src/index.ts --bundle --platform=node --format=esm --outfile=dist/esm/index.js --packages=external && esbuild src/dispatch.ts --bundle --platform=node --format=esm --outfile=dist/esm/dispatch.js --packages=external && esbuild src/index.ts --bundle --format=esm --outfile=visualizer/trihex.js && node -e \"require('fs').writeFileSync('dist/esm/package.json', '{\\\"type\\\": \\\"module\\\"}')\"",
+    "build": "node scripts/build.cjs",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:dist": "node scripts/build.cjs && vitest run --config vitest.dist.config.mjs",
+    "test:pack": "node scripts/pack-smoke.cjs",
+    "conformance:generate": "ts-node -T conformance/generate.ts",
     "test:legacy": "ts-node -T test/trihex.test.ts && ts-node -T test/trihex-enterprise.test.ts && ts-node -T test/trihex-audit-proofs.test.ts && ts-node -T test/trihex-dispatch.test.ts && ts-node -T test/trihex-adversarial-audit.ts && ts-node -T test/trihex-dual.test.ts && ts-node -T test/trihex-candidate-recall.test.ts && ts-node -T test/trihex-concurrency.test.ts && ts-node -T test/trihex-directed-edge.test.ts && ts-node -T test/trihex-hierarchical-polyfill.test.ts && ts-node -T test/trihex-phase1.test.ts",
     "test:massive": "ts-node -T test/trihex-massive-scale.test.ts",
     "test:redis-integration": "ts-node -T test/trihex-redis-live-cluster.test.ts",
@@ -69,6 +72,9 @@
   ],
   "author": "Temitope Okunlola",
   "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
   "devDependencies": {
     "@types/ioredis": "^4.28.10",
     "@types/node": "^22.13.0",

@@ -8,3 +8,6 @@ yarn-error.log*
 coverage/
 docs/api/
 
+
+# Build output (built in CI and at release; never committed)
+dist/

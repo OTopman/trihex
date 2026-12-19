@@ -11,6 +11,7 @@ export default defineConfig({
       'test/trihex-concurrency-scaling.test.ts',
       '**/node_modules/**',
       '**/dist/**',
+      'test/distribution/**',
     ],
     testTimeout: 30000,
     coverage: {
