@@ -16,8 +16,12 @@
       "import": "./dist/esm/dispatch.js",
       "require": "./dist/dispatch.js"
     },
+    "./sql/*": "./sql/*",
     "./package.json": "./package.json"
   },
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "build": "node scripts/build.cjs",
     "test": "vitest run",
@@ -26,6 +30,9 @@
     "test:dist": "node scripts/build.cjs && vitest run --config vitest.dist.config.mjs",
     "test:pack": "node scripts/pack-smoke.cjs",
     "conformance:generate": "ts-node -T conformance/generate.ts",
+    "sql:generate": "ts-node -T scripts/sql/generate-postgres.ts",
+    "test:integration:postgres": "vitest run --config vitest.integration.config.mjs",
+    "test:packages": "npm --workspaces run build && npm --workspaces run test",
     "test:legacy": "ts-node -T test/trihex.test.ts && ts-node -T test/trihex-enterprise.test.ts && ts-node -T test/trihex-audit-proofs.test.ts && ts-node -T test/trihex-dispatch.test.ts && ts-node -T test/trihex-adversarial-audit.ts && ts-node -T test/trihex-dual.test.ts && ts-node -T test/trihex-candidate-recall.test.ts && ts-node -T test/trihex-concurrency.test.ts && ts-node -T test/trihex-directed-edge.test.ts && ts-node -T test/trihex-hierarchical-polyfill.test.ts && ts-node -T test/trihex-phase1.test.ts",
     "test:massive": "ts-node -T test/trihex-massive-scale.test.ts",
     "test:redis-integration": "ts-node -T test/trihex-redis-live-cluster.test.ts",
@@ -54,6 +61,7 @@
   "files": [
     "dist",
     "src",
+    "sql",
     "README.md",
     "CHANGELOG.md",
     "SPECIFICATION.md",
@@ -78,12 +86,14 @@
   "devDependencies": {
     "@types/ioredis": "^4.28.10",
     "@types/node": "^22.13.0",
+    "@types/pg": "^8.23.1",
     "@typescript-eslint/eslint-plugin": "^8.73.0",
     "@typescript-eslint/parser": "^8.73.0",
     "@vitest/coverage-v8": "^5.1.1",
     "esbuild": "^0.28.2",
     "eslint": "^10.15.0",
     "ioredis": "^6.0.0",
+    "pg": "^8.23.1",
     "prettier": "^3.10.1",
     "ts-node": "^10.9.2",
     "typedoc": "^0.28.20",
