@@ -11,3 +11,6 @@ docs/api/
 
 # Build output (built in CI and at release; never committed)
 dist/
+sql/cloud/trihex.udf.js
+sql/cloud/snowflake/create_functions.sql
+

@@ -12,6 +12,8 @@ export default defineConfig({
       '**/node_modules/**',
       '**/dist/**',
       'test/distribution/**',
+      'test/integration/**',
+      'packages/**',
     ],
     testTimeout: 30000,
     coverage: {

@@ -54,7 +54,9 @@ describe('Distribution integrity (dist/)', () => {
   });
 
   it('exports map matches scripts/entry-points.cjs and all targets exist', () => {
-    const exportKeys = Object.keys(pkg.exports).filter((k) => k !== './package.json');
+    const exportKeys = Object.keys(pkg.exports).filter(
+      (k) => k !== './package.json' && k !== './sql/*'
+    );
     const expected = ENTRY_POINTS.map((ep) => ep.subpath);
     assert.deepStrictEqual([...exportKeys].sort(), [...expected].sort());
 

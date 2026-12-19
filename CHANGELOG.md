@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Database & SQL Ecosystem (Track 1)**:
+  - **PostgreSQL (`sql/postgres/`)**: pure SQL Layer A (accessors, validation, parent, dense `int8range` bounds, hex strings), PL/pgSQL Layer B (`latLngToCell`, `cellToLatLng`, `cellToBoundary`, `getCellNeighbors`, `cellDisk`, `cellArea`, `cellPerimeter` with constants generated from `src/constants.ts`), optional PostGIS wrappers (`trihex_postgis.sql`), extension files (`trihex.control`, `trihex--1.0.0.sql`), `docker-compose.postgres.yml`, and live conformance tests (`npm run test:integration:postgres`).
+  - **BigQuery & Snowflake (`sql/cloud/`)**: build-time IIFE JS UDF bundle (`trihex.udf.js`) with hex-string wrappers, BigQuery & Snowflake DDL scripts, and sandboxed V8 VM conformance test.
+  - **DuckDB & ClickHouse (`sql/duckdb/`, `sql/clickhouse/`)**: Layer A SQL macros/UDFs, zero-dependency ClickHouse executable UDF (`trihex-udf.mjs`) + XML manifest (tested against golden vectors), and DuckDB Node-API recipe.
+  - **Apache Arrow & GeoParquet (`packages/arrow/`, `@trihex/arrow`)**: activates npm workspaces for the first scoped package, defining the `trihex.cell` extension type, zero-copy `BigInt64Array` buffer helpers, IPC round-trip tests, and GeoParquet metadata convention.
+  - Integration guides under `docs/integrations/` (`postgresql.md`, `cloud-sql.md`, `duckdb.md`, `clickhouse.md`, `arrow-geoparquet.md`).
 - **Bounds, Centroids & Typed-Array Helpers (`src/bounds.ts`)**:
   - `cellToBBox` and `cellsToBBox` producing RFC 7946 §5.2 `[minLng, minLat, maxLng, maxLat]` boxes with great-circle arc latitude bulge, antimeridian wrapping (`minLng > maxLng`), and pole containment (`[-180, 180]`).
   - `cellsToCentroid` computing the area-weighted (or custom-weighted) 3D unit-sphere centroid.

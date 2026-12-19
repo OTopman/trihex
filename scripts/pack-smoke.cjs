@@ -37,6 +37,14 @@ const REQUIRED_FILES = [
   'package/dist/esm/package.json',
   'package/dist/dispatch.js',
   'package/dist/esm/dispatch.js',
+  'package/sql/postgres/trihex.sql',
+  'package/sql/postgres/trihex_postgis.sql',
+  'package/sql/cloud/trihex.udf.js',
+  'package/sql/cloud/bigquery/create_functions.sql',
+  'package/sql/cloud/snowflake/create_functions.sql',
+  'package/sql/duckdb/trihex_macros.sql',
+  'package/sql/clickhouse/trihex_udfs.sql',
+  'package/sql/clickhouse/trihex-udf.mjs',
 ];
 
 function packTarball(workDir) {
