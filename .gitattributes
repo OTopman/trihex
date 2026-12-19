@@ -1,0 +1,3 @@
+# Golden conformance vectors must be byte-exact (sha256-checked) on every platform
+conformance/vectors/*.jsonl -text
+conformance/manifest.json text eol=lf
