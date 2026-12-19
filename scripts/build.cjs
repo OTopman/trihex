@@ -71,11 +71,37 @@ function buildVisualizer() {
   });
 }
 
+function buildCloudUdf() {
+  const outDir = path.join(ROOT, 'sql', 'cloud');
+  const outFile = path.join(outDir, 'trihex.udf.js');
+  fs.mkdirSync(outDir, { recursive: true });
+  esbuild.buildSync({
+    entryPoints: [path.join(ROOT, 'scripts', 'sql', 'udf-entry.ts')],
+    outfile: outFile,
+    bundle: true,
+    minify: true,
+    format: 'iife',
+    globalName: 'TriHexLib',
+    platform: 'neutral',
+    target: 'es2020',
+    logLevel: 'warning',
+  });
+
+  // Embed the bundle into the Snowflake CREATE FUNCTION script (generated, gitignored).
+  const templatePath = path.join(ROOT, 'scripts', 'sql', 'cloud', 'snowflake.template.sql');
+  const snowflakeOut = path.join(outDir, 'snowflake', 'create_functions.sql');
+  const bundle = fs.readFileSync(outFile, 'utf8').trim();
+  const template = fs.readFileSync(templatePath, 'utf8');
+  fs.mkdirSync(path.dirname(snowflakeOut), { recursive: true });
+  fs.writeFileSync(snowflakeOut, template.replace('/*__TRIHEX_BUNDLE__*/', bundle));
+}
+
 function main() {
   step('clean dist/', () => fs.rmSync(DIST, { recursive: true, force: true }));
   step('tsc (CommonJS + declarations)', runTsc);
   step('esbuild (ESM, code splitting)', buildEsm);
   step('esbuild (visualizer bundle)', buildVisualizer);
+  step('esbuild (cloud JS UDF bundle)', buildCloudUdf);
 }
 
 try {

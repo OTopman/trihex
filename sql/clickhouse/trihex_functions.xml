@@ -1,0 +1,72 @@
+<!--
+  ClickHouse user-defined executable functions manifest for TriHex.
+  Copy this file to /etc/clickhouse-server/trihex_functions.xml and point
+  <command> to your installed node_modules/trihex/sql/clickhouse/trihex-udf.mjs.
+  See docs/integrations/clickhouse.md for full setup instructions.
+-->
+<functions>
+  <function>
+    <type>executable_pool</type>
+    <name>trihex_lat_lng_to_cell</name>
+    <return_type>Int64</return_type>
+    <argument><type>Float64</type><name>lat</name></argument>
+    <argument><type>Float64</type><name>lng</name></argument>
+    <argument><type>UInt8</type><name>res</name></argument>
+    <format>TabSeparated</format>
+    <command>node /var/lib/clickhouse/user_scripts/trihex/sql/clickhouse/trihex-udf.mjs lat_lng_to_cell</command>
+    <pool_size>4</pool_size>
+  </function>
+
+  <function>
+    <type>executable_pool</type>
+    <name>trihex_lat_lng_to_dual_cell</name>
+    <return_type>Int64</return_type>
+    <argument><type>Float64</type><name>lat</name></argument>
+    <argument><type>Float64</type><name>lng</name></argument>
+    <argument><type>UInt8</type><name>res</name></argument>
+    <format>TabSeparated</format>
+    <command>node /var/lib/clickhouse/user_scripts/trihex/sql/clickhouse/trihex-udf.mjs lat_lng_to_dual</command>
+    <pool_size>4</pool_size>
+  </function>
+
+  <function>
+    <type>executable_pool</type>
+    <name>trihex_cell_to_lat</name>
+    <return_type>Float64</return_type>
+    <argument><type>Int64</type><name>id</name></argument>
+    <format>TabSeparated</format>
+    <command>node /var/lib/clickhouse/user_scripts/trihex/sql/clickhouse/trihex-udf.mjs cell_to_lat</command>
+    <pool_size>2</pool_size>
+  </function>
+
+  <function>
+    <type>executable_pool</type>
+    <name>trihex_cell_to_lng</name>
+    <return_type>Float64</return_type>
+    <argument><type>Int64</type><name>id</name></argument>
+    <format>TabSeparated</format>
+    <command>node /var/lib/clickhouse/user_scripts/trihex/sql/clickhouse/trihex-udf.mjs cell_to_lng</command>
+    <pool_size>2</pool_size>
+  </function>
+
+  <function>
+    <type>executable_pool</type>
+    <name>trihex_cell_neighbors</name>
+    <return_type>Array(Int64)</return_type>
+    <argument><type>Int64</type><name>id</name></argument>
+    <format>TabSeparated</format>
+    <command>node /var/lib/clickhouse/user_scripts/trihex/sql/clickhouse/trihex-udf.mjs cell_neighbors</command>
+    <pool_size>2</pool_size>
+  </function>
+
+  <function>
+    <type>executable_pool</type>
+    <name>trihex_cell_area</name>
+    <return_type>Float64</return_type>
+    <argument><type>Int64</type><name>id</name></argument>
+    <argument><type>String</type><name>unit</name></argument>
+    <format>TabSeparated</format>
+    <command>node /var/lib/clickhouse/user_scripts/trihex/sql/clickhouse/trihex-udf.mjs cell_area</command>
+    <pool_size>2</pool_size>
+  </function>
+</functions>
