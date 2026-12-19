@@ -1,4 +1,12 @@
 import { cellDisk, getCellDisk, getCellNeighbors } from './adjacency';
+import {
+  bboxToCells,
+  bigInt64ArrayToCells,
+  cellsToBBox,
+  cellsToBigInt64Array,
+  cellsToCentroid,
+  cellToBBox,
+} from './bounds';
 import { compactCells, uncompactCells } from './compaction';
 import {
   getDirectedEdge,
@@ -80,7 +88,9 @@ import {
 } from './triangle-quadtree';
 import {
   AreaUnit,
+  BBox,
   CellRange,
+  CellsToCentroidOptions,
   EffectiveDistanceParams,
   GeoCoord,
   GeoJSONMultiPolygonGeometry,
@@ -697,6 +707,52 @@ export class TriHex {
   }
 
   /**
+   * Computes the exact RFC 7946 bounding box `[minLng, minLat, maxLng, maxLat]` of a single cell.
+   */
+  public static cellToBBox(id: TriHexId, mode?: 'triangle' | 'hexDual'): BBox {
+    return cellToBBox(id, mode);
+  }
+
+  /**
+   * Computes the minimum RFC 7946 bounding box enclosing a set of TriHex cells.
+   */
+  public static cellsToBBox(cells: TriHexId[], mode?: 'triangle' | 'hexDual'): BBox {
+    return cellsToBBox(cells, mode);
+  }
+
+  /**
+   * Computes the area-weighted (or custom-weighted) spherical centroid of a set of TriHex cells.
+   */
+  public static cellsToCentroid(cells: TriHexId[], options?: CellsToCentroidOptions): GeoCoord {
+    return cellsToCentroid(cells, options);
+  }
+
+  /**
+   * Returns all primal TriHex cells covering an RFC 7946 bounding box at the given resolution.
+   */
+  public static bboxToCells(
+    bbox: BBox,
+    resolution: number,
+    options?: RasterizePolygonOptions
+  ): TriHexId[] {
+    return bboxToCells(bbox, resolution, options);
+  }
+
+  /**
+   * Converts an array of TriHexIds into a validated `BigInt64Array` for zero-copy Arrow/Parquet use.
+   */
+  public static cellsToBigInt64Array(cells: TriHexId[]): BigInt64Array {
+    return cellsToBigInt64Array(cells);
+  }
+
+  /**
+   * Converts a `BigInt64Array` back into a validated array of TriHexIds.
+   */
+  public static bigInt64ArrayToCells(arr: BigInt64Array): TriHexId[] {
+    return bigInt64ArrayToCells(arr);
+  }
+
+  /**
    * Creates an instance of the Multi-Tier Mobility Dispatch Engine
    */
   public static createDispatchEngine(options?: DispatchEngineOptions): DispatchEngine {
@@ -706,6 +762,7 @@ export class TriHex {
 
 // Re-export all sub-modules and types
 export * from './adjacency';
+export * from './bounds';
 export * from './candidate-recall';
 export * from './compaction';
 export * from './constants';

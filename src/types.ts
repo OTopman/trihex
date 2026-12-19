@@ -136,3 +136,22 @@ export type AreaUnit = 'm2' | 'km2' | 'rads2';
  * Supported units of measurement for linear length / distance calculations.
  */
 export type LengthUnit = 'm' | 'km';
+
+/**
+ * Geographic bounding box following RFC 7946 §5.2: `[minLng, minLat, maxLng, maxLat]`.
+ *
+ * When a box crosses the antimeridian (±180°), `minLng > maxLng` (the box covers
+ * `[minLng, 180] ∪ [-180, maxLng]`).
+ */
+export type BBox = [minLng: number, minLat: number, maxLng: number, maxLat: number];
+
+/**
+ * Options for weighted spherical centroid calculation.
+ */
+export interface CellsToCentroidOptions {
+  /**
+   * Optional non-negative weights per cell (Map keyed by TriHexId or array aligned
+   * with `cells`). Defaults to each cell's spherical area (`cellArea(id, 'rads2')`).
+   */
+  weights?: Map<TriHexId, number> | number[];
+}

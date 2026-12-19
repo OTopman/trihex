@@ -259,6 +259,44 @@ cd examples/streaming-fleet-dispatch && docker compose up -d
 
 ---
 
+## Bounds, Centroids & Typed Arrays
+
+```ts
+import {
+  bboxToCells,
+  bigInt64ArrayToCells,
+  cellToBBox,
+  cellsToBBox,
+  cellsToBigInt64Array,
+  cellsToCentroid,
+  latLngToCell,
+} from 'trihex';
+
+const cell = latLngToCell(6.5244, 3.3792, 8);
+const box = cellToBBox(cell);              // [minLng, minLat, maxLng, maxLat] (RFC 7946 §5.2)
+const clusterBox = cellsToBBox([cell]);    // Wraps cleanly (minLng > maxLng) across ±180°
+const center = cellsToCentroid([cell]);    // Area-weighted 3D spherical centroid
+const covered = bboxToCells(box, 8);       // Primal cells intersecting the box
+
+// Zero-copy-ready BigInt64Array bridge for Arrow / Parquet int64 buffers
+const buffer = cellsToBigInt64Array(covered);
+const roundTrip = bigInt64ArrayToCells(buffer);
+```
+
+- `cellToBBox` and `cellsToBBox` account for **great-circle edge curvature** (high-latitude edges bulge poleward beyond their vertices), **antimeridian crossings** (`minLng > maxLng`), and **pole containment** (longitude extends to `[-180, 180]`).
+- `cellsToCentroid` averages 3D unit-sphere vectors weighted by `cellArea` by default (avoiding naive lat/lng averaging distortion) and throws `RangeError` if the resultant vector cancels out.
+
+## Conformance Vectors
+
+`conformance/` contains deterministic, sha256-verified golden test vectors (`latLngToCell`, geometry, hierarchy, neighbors, Voronoi duals, grid distance, area, and perimeter) used as the normative reference for SQL ports, GPU shaders, and future language implementations. See [conformance/README.md](conformance/README.md).
+
+```bash
+npm test                  # verifies the JS core against conformance/vectors/*.jsonl
+npm run conformance:generate
+```
+
+---
+
 ## License
 
 MIT © Deebezt Technologies

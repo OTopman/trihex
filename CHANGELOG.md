@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+- **Bounds, Centroids & Typed-Array Helpers (`src/bounds.ts`)**:
+  - `cellToBBox` and `cellsToBBox` producing RFC 7946 §5.2 `[minLng, minLat, maxLng, maxLat]` boxes with great-circle arc latitude bulge, antimeridian wrapping (`minLng > maxLng`), and pole containment (`[-180, 180]`).
+  - `cellsToCentroid` computing the area-weighted (or custom-weighted) 3D unit-sphere centroid.
+  - `bboxToCells` covering normal and antimeridian-wrapping bounding boxes with densified parallels.
+  - `cellsToBigInt64Array` and `bigInt64ArrayToCells` for validated conversion to/from `BigInt64Array`.
+- **Golden Conformance Vectors (`conformance/`)**:
+  - Deterministic seeded generator (`npm run conformance:generate`) producing 7 JSONL vector suites verified by `conformance/manifest.json` sha256 checksums and `test/conformance.test.ts`.
+  - Normative tolerances documented in `conformance/README.md`.
+- **Distribution Integrity & Smoke Testing**:
+  - `test/distribution/exports.test.ts` (`npm run test:dist`) checking exports map consistency, CJS/ESM parity, shared module singletons, dependency isolation, and empty `dependencies`.
+  - `scripts/pack-smoke.cjs` (`npm run test:pack`) verifying packed tarball contents and running CJS/ESM consumer checks with a dependency-free tar reader (Node >= 18).
+- **CI Runtime Compatibility Matrix**:
+  - Tests, lint, format checks, and distribution checks now run on Node 22.x and 24.x (matching Vitest and ESLint requirements).
+  - Separate `runtime-compat` job verifies the packed tarball on Node 18.x and 20.x.
+
+### Fixed
+- **Stale ESM Build & Overwritten CJS Output**: Replaced the inline `build` command with `scripts/build.cjs` + `scripts/entry-points.cjs`, cleaning `dist/` before each build so `dist/esm/` includes all Phase 1–3 APIs and `dist/` CJS matches its `.d.ts` layout.
+- **Duplicate `defaultTopologyRegistry` Across Entry Points**: Enabled esbuild ESM code splitting and kept CJS per-module `tsc` output so `trihex` and `trihex/dispatch` share a single `defaultTopologyRegistry` instance.
+- **CI Tooling Version Mismatch**: Updated `.github/workflows/ci.yml` and `.github/workflows/release.yml` to run tooling on Node 22/24 while keeping runtime compatibility verified on Node 18/20.
+
+### Changed
+- `dist/` is now listed in `.gitignore` and built in CI and at release instead of being committed.
+- Extracted shared internal spherical-geometry helpers from `src/spatial-union.ts` into `src/spherical.ts` (not publicly re-exported).
+
+---
+
 ## [1.0.0] - 2026-09-19
 
 ### Added

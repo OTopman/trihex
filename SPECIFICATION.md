@@ -264,3 +264,14 @@ The core library package (`package.json`) enforces strictly zero external runtim
 
 All trigonometric projections, icosahedron polyhedral topology, barycentric coordinates, hierarchical Morton quadtree indexing, 63-bit integer packing, spherical circumcenter Voronoi duality, and spatial adjacency calculations are implemented in pure TypeScript using native IEEE 754 floating-point mathematics and native 64-bit integer bitwise operations.
 
+---
+
+## 9. Conformance
+
+Alternative implementations (SQL functions, GPU shaders, and ports to other languages) are verified against the deterministic golden test vectors in `conformance/vectors/*.jsonl`. File integrity is tracked in `conformance/manifest.json` (sha256 checksums and line counts), and normative tolerances are specified in `conformance/README.md`:
+
+- **Exact match:** cell IDs, parents, children ranges, neighbors, grid distances, and `isPentagon`.
+- **Coordinates (centers, boundary vertices):** $|\Delta| \le 10^{-9}$ degrees (with $\pm 180^\circ$ longitude equivalence and longitude ignored at the poles).
+- **Areas and perimeters:** relative error $\le 10^{-9}$.
+
+
