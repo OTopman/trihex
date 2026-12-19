@@ -1,0 +1,5 @@
+# TriHex DGGS functions
+comment = 'TriHex discrete global grid: 63-bit cell IDs, hierarchy, lat/lng conversion and neighbors'
+default_version = '1.0.0'
+relocatable = true
+trusted = true
