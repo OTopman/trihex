@@ -84,6 +84,17 @@ import {
   withTopologyCluster,
 } from './network-metric';
 import {
+  cellContains,
+  cellDisjoint,
+  cellEquals,
+  cellIntersects,
+  cellSetContains,
+  cellSetContainsCell,
+  cellSetsIntersect,
+  cellTouches,
+  cellWithin,
+} from './predicates';
+import {
   getResolutionCellRadius,
   lineStringToCells,
   polygonToCells,
@@ -153,6 +164,13 @@ import {
   TriHexId,
 } from './types';
 import { validateCoordinates, validateResolution } from './validation';
+import {
+  cellToZoneId,
+  cellToZoneURI,
+  TRIHEX_ZONE_URI_PREFIX,
+  zoneIdToCell,
+  zoneURIToCell,
+} from './zone-id';
 
 /**
  * TriHex: Unified 64-bit Discrete Global Grid System & Mobility Spatial Engine
@@ -1067,6 +1085,100 @@ export class TriHex {
   }
 
   /**
+   * Returns `true` if `a` and `b` represent the exact same cell.
+   */
+  public static cellEquals(a: TriHexId, b: TriHexId): boolean {
+    return cellEquals(a, b);
+  }
+
+  /**
+   * Returns `true` if cell `a` completely contains cell `b` (exact and integer-only for primal cells).
+   */
+  public static cellContains(a: TriHexId, b: TriHexId): boolean {
+    return cellContains(a, b);
+  }
+
+  /**
+   * Returns `true` if cell `a` lies completely within cell `b`.
+   */
+  public static cellWithin(a: TriHexId, b: TriHexId): boolean {
+    return cellWithin(a, b);
+  }
+
+  /**
+   * Returns `true` if cells `a` and `b` share interior area.
+   */
+  public static cellIntersects(a: TriHexId, b: TriHexId): boolean {
+    return cellIntersects(a, b);
+  }
+
+  /**
+   * Returns `true` if cells `a` and `b` share boundary edge(s) or vertex(es) without interior overlap.
+   */
+  public static cellTouches(a: TriHexId, b: TriHexId): boolean {
+    return cellTouches(a, b);
+  }
+
+  /**
+   * Returns `true` if cells `a` and `b` neither intersect nor touch.
+   */
+  public static cellDisjoint(a: TriHexId, b: TriHexId): boolean {
+    return cellDisjoint(a, b);
+  }
+
+  /**
+   * Returns `true` if any cell in `setA` intersects any cell in `setB` (supports compacted primal sets).
+   */
+  public static cellSetsIntersect(setA: TriHexId[], setB: TriHexId[]): boolean {
+    return cellSetsIntersect(setA, setB);
+  }
+
+  /**
+   * Returns `true` if `candidate` is covered by at least one cell in `set`.
+   */
+  public static cellSetContainsCell(set: TriHexId[], candidate: TriHexId): boolean {
+    return cellSetContainsCell(set, candidate);
+  }
+
+  /**
+   * Returns `true` if every cell in `inner` is contained within some cell of `outer`.
+   */
+  public static cellSetContains(outer: TriHexId[], inner: TriHexId[]): boolean {
+    return cellSetContains(outer, inner);
+  }
+
+  /**
+   * Formats a `TriHexId` as an OGC-style textual zone identifier (`T-...` or `H-...`).
+   */
+  public static cellToZoneId(id: TriHexId): string {
+    return cellToZoneId(id);
+  }
+
+  /**
+   * Parses a textual TriHex zone identifier back into a validated `TriHexId`.
+   */
+  public static zoneIdToCell(zoneId: string): TriHexId {
+    return zoneIdToCell(zoneId);
+  }
+
+  /**
+   * Formats a `TriHexId` as a proposed OGC DGGRS URI (`urn:ogc:dggrs:trihex:{zoneId}`).
+   */
+  public static cellToZoneURI(id: TriHexId): string {
+    return cellToZoneURI(id);
+  }
+
+  /**
+   * Parses a proposed OGC DGGRS URI back into a validated `TriHexId`.
+   */
+  public static zoneURIToCell(uri: string): TriHexId {
+    return zoneURIToCell(uri);
+  }
+
+  /** Proposed OGC DGGRS URI prefix for TriHex zone identifiers. */
+  public static readonly ZONE_URI_PREFIX = TRIHEX_ZONE_URI_PREFIX;
+
+  /**
    * Creates an instance of the Multi-Tier Mobility Dispatch Engine
    */
   public static createDispatchEngine(options?: DispatchEngineOptions): DispatchEngine {
@@ -1089,6 +1201,7 @@ export * from './grid-traversal';
 export * from './hex-dual';
 export * from './icosahedron';
 export * from './network-metric';
+export * from './predicates';
 export * from './rasterization';
 export * from './routing';
 export * from './serialization';
@@ -1100,6 +1213,7 @@ export * from './trajectory';
 export * from './triangle-quadtree';
 export * from './types';
 export * from './validation';
+export * from './zone-id';
 
 // Functional export alias
 export const latLngToCell = TriHex.latLngToCell;

@@ -4114,6 +4114,157 @@ function cellsToGeoJSON(ids, mode = "triangle") {
   };
 }
 
+// src/predicates.ts
+function coordKey(lat, lng) {
+  let n = lng;
+  while (n < -180) n += 360;
+  while (n >= 180) n -= 360;
+  return `${lat.toFixed(7)},${n.toFixed(7)}`;
+}
+function primalBoundariesSharePoint(a, b) {
+  const bA = cellToBoundary(a);
+  const bB = cellToBoundary(b);
+  const setA = new Set(bA.map((c) => coordKey(c.lat, c.lng)));
+  return bB.some((c) => setA.has(coordKey(c.lat, c.lng)));
+}
+function cellEquals(a, b) {
+  validateCellId(a);
+  validateCellId(b);
+  return a === b;
+}
+function cellContains(a, b) {
+  validateCellId(a);
+  validateCellId(b);
+  validateHomogeneousType(a, b);
+  if (isDualCellId(a)) {
+    validateSameResolution(a, b);
+    return a === b;
+  }
+  if (a === b) return true;
+  const ua = unpackTriHexId(a);
+  const ub = unpackTriHexId(b);
+  if (ua.resolution >= ub.resolution) {
+    return false;
+  }
+  return cellToParent(b, ua.resolution) === a;
+}
+function cellWithin(a, b) {
+  return cellContains(b, a);
+}
+function cellIntersects(a, b) {
+  return cellContains(a, b) || cellContains(b, a);
+}
+function cellTouches(a, b) {
+  validateCellId(a);
+  validateCellId(b);
+  validateHomogeneousType(a, b);
+  if (cellIntersects(a, b)) {
+    return false;
+  }
+  if (isDualCellId(a)) {
+    validateSameResolution(a, b);
+    return getHexNeighbors(a).includes(b);
+  }
+  const ua = unpackTriHexId(a);
+  const ub = unpackTriHexId(b);
+  if (ua.resolution === ub.resolution) {
+    if (getCellNeighbors(a).includes(b)) {
+      return true;
+    }
+    return primalBoundariesSharePoint(a, b);
+  }
+  const [coarse, coarseRes, fine, fineRes] = ua.resolution < ub.resolution ? [a, ua.resolution, b, ub.resolution] : [b, ub.resolution, a, ua.resolution];
+  const fineNbs = getCellNeighbors(fine);
+  for (const nb of fineNbs) {
+    if (cellToParent(nb, coarseRes) === coarse) {
+      return true;
+    }
+  }
+  const range = cellToChildrenRange(coarse, fineRes);
+  const coarseBounds = cellToBoundary(coarse);
+  const fineBounds = cellToBoundary(fine);
+  const coarseVerts = new Set(coarseBounds.map((c) => coordKey(c.lat, c.lng)));
+  if (fineBounds.some((c) => coarseVerts.has(coordKey(c.lat, c.lng)))) {
+    return true;
+  }
+  const fineNeighbors = getCellNeighbors(fine);
+  for (const nb of fineNeighbors) {
+    for (const nb2 of getCellNeighbors(nb)) {
+      if (nb2 >= range.start && nb2 <= range.end && primalBoundariesSharePoint(nb2, fine)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+function cellDisjoint(a, b) {
+  return !cellIntersects(a, b) && !cellTouches(a, b);
+}
+function cellSetsIntersect(setA, setB) {
+  if (!Array.isArray(setA) || !Array.isArray(setB)) {
+    throw new TypeError("cellSetsIntersect expects two arrays of TriHexId values");
+  }
+  if (setA.length === 0 || setB.length === 0) {
+    return false;
+  }
+  for (const id of setA) validateCellId(id);
+  for (const id of setB) validateCellId(id);
+  validateHomogeneousType([...setA, ...setB]);
+  if (isDualCellId(setA[0])) {
+    const lookup = new Set(setB);
+    for (const a of setA) {
+      validateSameResolution(a, setB[0]);
+      if (lookup.has(a)) return true;
+    }
+    return false;
+  }
+  const bSet = new Set(setB);
+  const aSet = new Set(setA);
+  for (const a of aSet) {
+    if (bSet.has(a)) return true;
+    const { resolution } = unpackTriHexId(a);
+    for (let r = resolution - 1; r >= 0; r--) {
+      if (bSet.has(cellToParent(a, r))) return true;
+    }
+  }
+  for (const b of bSet) {
+    const { resolution } = unpackTriHexId(b);
+    for (let r = resolution - 1; r >= 0; r--) {
+      if (aSet.has(cellToParent(b, r))) return true;
+    }
+  }
+  return false;
+}
+function cellSetContainsCell(set, candidate) {
+  validateCellId(candidate);
+  if (!Array.isArray(set) || set.length === 0) {
+    return false;
+  }
+  for (const id of set) {
+    validateCellId(id);
+  }
+  validateHomogeneousType([...set, candidate]);
+  if (isDualCellId(candidate)) {
+    validateSameResolution(set[0], candidate);
+    return set.includes(candidate);
+  }
+  const lookup = new Set(set);
+  if (lookup.has(candidate)) return true;
+  const { resolution } = unpackTriHexId(candidate);
+  for (let r = resolution - 1; r >= 0; r--) {
+    if (lookup.has(cellToParent(candidate, r))) return true;
+  }
+  return false;
+}
+function cellSetContains(outer, inner) {
+  if (!Array.isArray(outer) || !Array.isArray(inner)) {
+    throw new TypeError("cellSetContains expects two arrays of TriHexId values");
+  }
+  if (inner.length === 0) return true;
+  if (outer.length === 0) return false;
+  return inner.every((cell) => cellSetContainsCell(outer, cell));
+}
+
 // src/spacetime.ts
 var GRANULARITY_MS = {
   "1s": 1000n,
@@ -4551,6 +4702,57 @@ function routeToGeoPoints(route, timestampsMs) {
     throw new RangeError("route and timestampsMs must have the same length");
   }
   return route.map((c, i) => ({ lat: c.lat, lng: c.lng, t: timestampsMs[i] }));
+}
+
+// src/zone-id.ts
+var TRIHEX_ZONE_URI_PREFIX = "urn:ogc:dggrs:trihex:";
+var PRIMAL_ZONE_RE = /^T-(\d{1,2})-(\d{1,2})-([0-9a-f]+)$/i;
+var DUAL_ZONE_RE = /^H-(\d{1,2})-(\d{1,2})-(\d+)-(\d+)$/;
+function cellToZoneId(id) {
+  validateCellId(id);
+  if (isDualCellId(id)) {
+    const { face: face2, resolution: resolution2, I, J } = unpackDualCellId(id);
+    const can = getCanonicalVertex(face2, resolution2, I, J);
+    return `H-${can.face}-${resolution2}-${can.I}-${can.J}`;
+  }
+  const { face, resolution, morton } = unpackTriHexId(id);
+  return `T-${face}-${resolution}-${morton.toString(16)}`;
+}
+function zoneIdToCell(zoneId) {
+  if (typeof zoneId !== "string" || !zoneId.trim()) {
+    throw new TypeError(`Expected non-empty zoneId string, received ${typeof zoneId}`);
+  }
+  const clean = zoneId.trim();
+  const pMatch = PRIMAL_ZONE_RE.exec(clean);
+  if (pMatch) {
+    const face = Number(pMatch[1]);
+    const res = Number(pMatch[2]);
+    const morton = BigInt(`0x${pMatch[3]}`);
+    return packTriHexId(face, res, morton);
+  }
+  const dMatch = DUAL_ZONE_RE.exec(clean);
+  if (dMatch) {
+    const face = Number(dMatch[1]);
+    const res = Number(dMatch[2]);
+    const I = Number(dMatch[3]);
+    const J = Number(dMatch[4]);
+    const can = getCanonicalVertex(face, res, I, J);
+    const id = packDualCellId(can.face, res, can.I, can.J);
+    validateCellId(id);
+    return id;
+  }
+  throw new Error(`Invalid TriHex zoneId format: "${zoneId}"`);
+}
+function cellToZoneURI(id) {
+  return `${TRIHEX_ZONE_URI_PREFIX}${cellToZoneId(id)}`;
+}
+function zoneURIToCell(uri) {
+  if (typeof uri !== "string" || !uri.startsWith(TRIHEX_ZONE_URI_PREFIX)) {
+    throw new Error(
+      `Invalid TriHex zone URI "${String(uri)}" (expected prefix "${TRIHEX_ZONE_URI_PREFIX}")`
+    );
+  }
+  return zoneIdToCell(uri.slice(TRIHEX_ZONE_URI_PREFIX.length));
 }
 
 // src/routing.ts
@@ -5541,6 +5743,86 @@ var TriHex = class {
     return isInCorridor(corridor, cell, t);
   }
   /**
+   * Returns `true` if `a` and `b` represent the exact same cell.
+   */
+  static cellEquals(a, b) {
+    return cellEquals(a, b);
+  }
+  /**
+   * Returns `true` if cell `a` completely contains cell `b` (exact and integer-only for primal cells).
+   */
+  static cellContains(a, b) {
+    return cellContains(a, b);
+  }
+  /**
+   * Returns `true` if cell `a` lies completely within cell `b`.
+   */
+  static cellWithin(a, b) {
+    return cellWithin(a, b);
+  }
+  /**
+   * Returns `true` if cells `a` and `b` share interior area.
+   */
+  static cellIntersects(a, b) {
+    return cellIntersects(a, b);
+  }
+  /**
+   * Returns `true` if cells `a` and `b` share boundary edge(s) or vertex(es) without interior overlap.
+   */
+  static cellTouches(a, b) {
+    return cellTouches(a, b);
+  }
+  /**
+   * Returns `true` if cells `a` and `b` neither intersect nor touch.
+   */
+  static cellDisjoint(a, b) {
+    return cellDisjoint(a, b);
+  }
+  /**
+   * Returns `true` if any cell in `setA` intersects any cell in `setB` (supports compacted primal sets).
+   */
+  static cellSetsIntersect(setA, setB) {
+    return cellSetsIntersect(setA, setB);
+  }
+  /**
+   * Returns `true` if `candidate` is covered by at least one cell in `set`.
+   */
+  static cellSetContainsCell(set, candidate) {
+    return cellSetContainsCell(set, candidate);
+  }
+  /**
+   * Returns `true` if every cell in `inner` is contained within some cell of `outer`.
+   */
+  static cellSetContains(outer, inner) {
+    return cellSetContains(outer, inner);
+  }
+  /**
+   * Formats a `TriHexId` as an OGC-style textual zone identifier (`T-...` or `H-...`).
+   */
+  static cellToZoneId(id) {
+    return cellToZoneId(id);
+  }
+  /**
+   * Parses a textual TriHex zone identifier back into a validated `TriHexId`.
+   */
+  static zoneIdToCell(zoneId) {
+    return zoneIdToCell(zoneId);
+  }
+  /**
+   * Formats a `TriHexId` as a proposed OGC DGGRS URI (`urn:ogc:dggrs:trihex:{zoneId}`).
+   */
+  static cellToZoneURI(id) {
+    return cellToZoneURI(id);
+  }
+  /**
+   * Parses a proposed OGC DGGRS URI back into a validated `TriHexId`.
+   */
+  static zoneURIToCell(uri) {
+    return zoneURIToCell(uri);
+  }
+  /** Proposed OGC DGGRS URI prefix for TriHex zone identifiers. */
+  static ZONE_URI_PREFIX = TRIHEX_ZONE_URI_PREFIX;
+  /**
    * Creates an instance of the Multi-Tier Mobility Dispatch Engine
    */
   static createDispatchEngine(options) {
@@ -5568,6 +5850,7 @@ export {
   REMOVE_DRIVER_LUA,
   SPACETIME_BIT_LAYOUT,
   SimulatedRoadRoutingProvider,
+  TRIHEX_ZONE_URI_PREFIX,
   TopologyPartitionRegistry,
   TopologyRoutingProvider,
   TriHex,
@@ -5579,9 +5862,16 @@ export {
   bigIntReplacer,
   bucketStartMs,
   cellArea,
+  cellContains,
+  cellDisjoint,
   cellDisk,
   cellDiskDistances,
+  cellEquals,
+  cellIntersects,
   cellPerimeter,
+  cellSetContains,
+  cellSetContainsCell,
+  cellSetsIntersect,
   cellToBBox,
   cellToBoundary,
   cellToChildren,
@@ -5590,6 +5880,10 @@ export {
   cellToLatLng,
   cellToParent,
   cellToString,
+  cellToZoneId,
+  cellToZoneURI,
+  cellTouches,
+  cellWithin,
   cellsToBBox,
   cellsToBigInt64Array,
   cellsToCentroid,
@@ -5698,5 +5992,7 @@ export {
   validateSameResolution,
   vector3DToGeo,
   withTopologyCluster,
-  zonalStats
+  zonalStats,
+  zoneIdToCell,
+  zoneURIToCell
 };

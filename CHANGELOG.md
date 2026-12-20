@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **OGC DGGS Compliance & H3/S2 Bridges (Track 5)**:
+  - `src/predicates.ts`: exact integer-only hierarchical predicates (`cellEquals`, `cellContains`, `cellWithin`, `cellIntersects`, `cellTouches`, `cellDisjoint`) and compacted mixed-resolution set predicates (`cellSetsIntersect`, `cellSetContainsCell`, `cellSetContains`).
+  - `src/zone-id.ts` & `docs/ogc/`: textual zone IDs (`T-{face}-{res}-{mortonHex}` / `H-{face}-{res}-{I}-{J}`), proposed `urn:ogc:dggrs:trihex:` URIs, `trihex-dggrs.json`, and Topic 21 conformance checklist.
+  - `trihex/ogc` (`src/ogc/index.ts`): zero-dependency Node-only (`"node"` export condition) OGC API - DGGS reference server (`createOgcServer`).
+  - `trihex/bridges` (`src/bridges/index.ts`): optional-peer (`h3-js ^4`, `s2js`) approximate converters (`resolutionMatch`, `h3ToTriHex`, `triHexToH3`, `s2ToTriHex`, `triHexToS2`).
 - **Space-Time (4D) Indexing (Track 4)**:
   - `src/spacetime.ts`: `timeBucket` / `bucketStartMs` (8 granularities), 3 explicit schemes (`composite`, `int128`, and tagged 63-bit `packed64` with bits 61–62 = `11` for primal res ≤ 11 and optional `epochOffsetMs`), `spaceTimeRange`, and `formatSpaceTimeRedisKey` (matching `src/dispatch.ts` hash-tag format). `TriHexId` stays strictly spatial.
   - `src/trajectory.ts`: lossless binary codec (`encodeTrajectory`, `compressRuns`, `decodeTrajectory`) combining RLE dwell times, bit-packed neighbor chain codes (2 bits primal / 3 bits dual + escape codes for signal gaps), and LEB128 varint timestamp deltas.

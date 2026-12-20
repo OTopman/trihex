@@ -62,7 +62,8 @@ describe('Distribution integrity (dist/)', () => {
 
     for (const ep of ENTRY_POINTS) {
       const target = pkg.exports[ep.subpath];
-      for (const file of [target.types, target.import, target.require]) {
+      const runtime = target.node ?? target;
+      for (const file of [target.types, runtime.import, runtime.require]) {
         assert(file, `exports["${ep.subpath}"] must declare types/import/require`);
         assert(fs.existsSync(path.join(ROOT, file)), `Missing build output: ${file}`);
       }
@@ -114,6 +115,10 @@ describe('Distribution integrity (dist/)', () => {
     const allowedOptionalPeers: { prefix: string; spec: string }[] = [
       { prefix: 'dist/raster/', spec: 'geotiff' },
       { prefix: 'dist/esm/raster/', spec: 'geotiff' },
+      { prefix: 'dist/bridges/', spec: 'h3-js' },
+      { prefix: 'dist/esm/bridges/', spec: 'h3-js' },
+      { prefix: 'dist/bridges/', spec: 's2js' },
+      { prefix: 'dist/esm/bridges/', spec: 's2js' },
     ];
     const offenders: string[] = [];
     for (const file of listJsFiles(DIST)) {
