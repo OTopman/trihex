@@ -327,6 +327,14 @@ import { fromCOG, fromGeoTIFF } from 'trihex/raster';
 const raster = await fromCOG('https://example.com/dem.tif', { bbox: [3.0, 6.4, 3.6, 6.8] });
 ```
 
+## Visualization & Vector Tiles
+
+Add-on workspace packages keep `trihex` at zero runtime dependencies:
+
+- **`@trihex/deckgl`** (`packages/deckgl/`) — binary-attribute `TriHexLayer` (flat typed arrays, antimeridian unwrapping, O(1) LRU cache, optional Web Worker `@trihex/deckgl/worker`).
+- **`@trihex/tiles`** (`packages/tiles/`) — `trihex-tiles serve` dynamic MVT server (`/tilejson.json`, `/{z}/{x}/{y}.mvt`) and `trihex-tiles export` GeoJSONL generator with `tippecanoe` `.pmtiles` recipe.
+- **`apps/playground/`** — interactive MapLibre GL (3D Globe + 2D Mercator) + `@trihex/deckgl` explorer deployed to GitHub Pages via `.github/workflows/pages.yml`.
+
 ## Conformance Vectors
 
 `conformance/` contains deterministic, sha256-verified golden test vectors (`latLngToCell`, geometry, hierarchy, neighbors, Voronoi duals, grid distance, area, and perimeter) used as the normative reference for SQL ports, GPU shaders, and future language implementations. See [conformance/README.md](conformance/README.md).

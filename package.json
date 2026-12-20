@@ -25,7 +25,8 @@
     "./package.json": "./package.json"
   },
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
     "build": "node scripts/build.cjs",

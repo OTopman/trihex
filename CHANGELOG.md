@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Visualization & GPU Tooling (Track 3)**:
+  - **`@trihex/deckgl` (`packages/deckgl/`)**: binary-attribute `TriHexLayer` (`SolidPolygonLayer` with flat `Float64Array`/`Uint32Array` buffers, zero GeoJSON allocation), antimeridian-safe longitude unwrapping, O(1) `BoundaryLRUCache`, and optional Web Worker entry point (`@trihex/deckgl/worker`).
+  - **`@trihex/tiles` (`packages/tiles/`)**: `trihex-tiles` CLI with dynamic MVT server (`node:http` + `geojson-vt` + `vt-pbf` + TileJSON 3.0.0), zoom-to-resolution helper (`resolutionForZoom`), and static GeoJSONL exporter with `tippecanoe` `.pmtiles` command.
+  - **`apps/playground/`**: private Vite + plain TypeScript + MapLibre GL (native Globe & Mercator) + `@trihex/deckgl` interactive explorer with 5 panels (Grid Explorer, 12-Pentagon Singularities Tour, Polyfill & Dissolve, Routing, and CSV Spatial Analytics), plus `.github/workflows/pages.yml` for GitHub Pages deployment. Legacy `visualizer/` kept until Pages is verified live.
 - **Spatial Analytics & Graph Algorithms (Track 2)**:
   - `connectedComponents` (union-find with path compression + rank, deterministic sorting by ID or size).
   - `latticeDBSCAN` (k-disk neighborhood clustering with per-cell weight aggregation, no $O(N^2)$ distance matrix).
