@@ -1,0 +1,49 @@
+{
+  "name": "@trihex/deckgl",
+  "version": "0.1.0",
+  "description": "High-performance deck.gl binary-attribute layer for TriHex 63-bit primal triangles and dual Voronoi hexagons",
+  "main": "dist/index.js",
+  "module": "dist/esm/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/index.js"
+    },
+    "./worker": {
+      "types": "./dist/worker.d.ts",
+      "import": "./dist/esm/worker.js",
+      "require": "./dist/worker.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "test": "vitest run"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "keywords": [
+    "trihex",
+    "deck.gl",
+    "webgl",
+    "dggs",
+    "geospatial",
+    "visualization"
+  ],
+  "author": "Temitope Okunlola",
+  "license": "MIT",
+  "peerDependencies": {
+    "@deck.gl/core": "^9.0.0",
+    "@deck.gl/layers": "^9.0.0",
+    "trihex": "^1.0.0"
+  },
+  "devDependencies": {
+    "@deck.gl/core": "^9.1.0",
+    "@deck.gl/layers": "^9.1.0"
+  }
+}
