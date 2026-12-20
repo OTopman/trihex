@@ -72,7 +72,10 @@ async function mapIds<T = string>(ids: string[], expr: string): Promise<T[]> {
 
 async function expectSqlError(sql: string, params: unknown[] = []): Promise<void> {
   await assert.rejects(client.query(sql, params), (err: Error & { code?: string }) => {
-    assert(['22023', '22P02'].includes(err.code ?? ''), `unexpected SQLSTATE ${err.code}: ${err.message}`);
+    assert(
+      ['22023', '22P02'].includes(err.code ?? ''),
+      `unexpected SQLSTATE ${err.code}: ${err.message}`
+    );
     return true;
   });
 }
@@ -91,8 +94,12 @@ afterAll(async () => {
 describe('PostgreSQL Layer A (pure SQL bit operations)', () => {
   it('trihex_is_valid matches isValidCell for vector cells and malformed IDs', async () => {
     const valid = [
-      ...readVectors<LatLngToCellVector>('latlng_to_cell.jsonl').slice(0, 2000).map((v) => v.cell),
-      ...readVectors<HexDualVector>('hex_dual.jsonl').slice(0, 500).flatMap((v) => [v.canonical, ...v.neighbors]),
+      ...readVectors<LatLngToCellVector>('latlng_to_cell.jsonl')
+        .slice(0, 2000)
+        .map((v) => v.cell),
+      ...readVectors<HexDualVector>('hex_dual.jsonl')
+        .slice(0, 500)
+        .flatMap((v) => [v.canonical, ...v.neighbors]),
     ].map((h) => fromHex(h));
 
     const primal = fromHex(readVectors<LatLngToCellVector>('latlng_to_cell.jsonl')[100].cell);
@@ -183,9 +190,10 @@ describe('PostgreSQL Layer A (pure SQL bit operations)', () => {
 
     // Default target_res = res - 1
     const sample = fromHex(records[10].cell);
-    const { rows: defRows } = await client.query('SELECT trihex_cell_to_parent($1::bigint)::text AS p', [
-      sample.toString(),
-    ]);
+    const { rows: defRows } = await client.query(
+      'SELECT trihex_cell_to_parent($1::bigint)::text AS p',
+      [sample.toString()]
+    );
     const res = Number((sample >> 54n) & 15n);
     assert.strictEqual(hex(BigInt(defRows[0].p)), records[10].parents[String(res - 1)]);
 
@@ -227,14 +235,21 @@ describe('PostgreSQL Layer B (PL/pgSQL floating-point port)', () => {
       });
     }
     // 100% of random global points and all non-midpoint seam/vertex/pole points must match bit-for-bit.
-    assert.deepStrictEqual(untaggedMismatches, [], `${untaggedMismatches.length} untagged mismatches`);
+    assert.deepStrictEqual(
+      untaggedMismatches,
+      [],
+      `${untaggedMismatches.length} untagged mismatches`
+    );
     assert.deepStrictEqual(
       nonMidpointSeamMismatches,
       [],
       `${nonMidpointSeamMismatches.length} non-midpoint tagged mismatches`
     );
     // V8 vs glibc libm sin/cos can differ by 1 ULP on exact edge midpoints (3 points × 15 resolutions = 45).
-    assert(totalMismatches <= 45, `unexpectedly high midpoint seam mismatch count: ${totalMismatches}`);
+    assert(
+      totalMismatches <= 45,
+      `unexpectedly high midpoint seam mismatch count: ${totalMismatches}`
+    );
 
     await expectSqlError('SELECT trihex_lat_lng_to_cell(91, 0, 5)');
     await expectSqlError(`SELECT trihex_lat_lng_to_cell('NaN', 0, 5)`);
@@ -271,7 +286,11 @@ describe('PostgreSQL Layer B (PL/pgSQL floating-point port)', () => {
       'trihex_cell_neighbors(id)::text[]'
     );
     vectors.forEach((v, i) => {
-      assert.deepStrictEqual(results[i].map((n) => hex(BigInt(n))), v.neighbors, `neighbors(${v.cell})`);
+      assert.deepStrictEqual(
+        results[i].map((n) => hex(BigInt(n))),
+        v.neighbors,
+        `neighbors(${v.cell})`
+      );
     });
   });
 
@@ -285,10 +304,10 @@ describe('PostgreSQL Layer B (PL/pgSQL floating-point port)', () => {
     ];
     for (const origin of origins) {
       for (const k of [0, 1, 3]) {
-        const { rows } = await client.query('SELECT c::text FROM trihex_cell_disk($1::bigint, $2) AS c', [
-          origin.toString(),
-          k,
-        ]);
+        const { rows } = await client.query(
+          'SELECT c::text FROM trihex_cell_disk($1::bigint, $2) AS c',
+          [origin.toString(), k]
+        );
         assert.deepStrictEqual(
           rows.map((r) => BigInt(r.c)),
           cellDisk(origin, k),
@@ -300,7 +319,9 @@ describe('PostgreSQL Layer B (PL/pgSQL floating-point port)', () => {
   });
 
   it('trihex_cell_area and trihex_cell_perimeter match cell_area vectors (primal cells)', async () => {
-    const vectors = readVectors<CellAreaVector>('cell_area.jsonl').filter((v) => !isDualHex(v.cell));
+    const vectors = readVectors<CellAreaVector>('cell_area.jsonl').filter(
+      (v) => !isDualHex(v.cell)
+    );
     assert(vectors.length > 100, 'expected primal area vectors');
     const { rows } = await client.query(
       `SELECT trihex_cell_area(id, 'rads2') AS sr, trihex_cell_area(id) AS m2,
@@ -319,11 +340,16 @@ describe('PostgreSQL Layer B (PL/pgSQL floating-point port)', () => {
       assert(relErr(row.sr, v.rads2) <= metricTol, `area rads2 ${ctx}: ${row.sr} vs ${v.rads2}`);
       assert(relErr(row.m2, v.m2) <= metricTol, `area m2 ${ctx}: ${row.m2} vs ${v.m2}`);
       assert(relErr(row.km2 * 1e6, v.m2) <= metricTol, `area km2 ${ctx}`);
-      assert(relErr(row.pm, v.perimeterM) <= metricTol, `perimeter ${ctx}: ${row.pm} vs ${v.perimeterM}`);
+      assert(
+        relErr(row.pm, v.perimeterM) <= metricTol,
+        `perimeter ${ctx}: ${row.pm} vs ${v.perimeterM}`
+      );
       assert(relErr(row.pkm * 1000, v.perimeterM) <= metricTol, `perimeter km ${ctx}`);
     });
 
-    await expectSqlError(`SELECT trihex_cell_area($1::bigint, 'acres')`, [fromHex(vectors[0].cell).toString()]);
+    await expectSqlError(`SELECT trihex_cell_area($1::bigint, 'acres')`, [
+      fromHex(vectors[0].cell).toString(),
+    ]);
   });
 });
 

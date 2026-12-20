@@ -1,5 +1,23 @@
 import { cellDisk, getCellDisk, getCellNeighbors } from './adjacency';
 import {
+  cellsToConvexHull,
+  CellsToConvexHullOptions,
+  connectedComponents,
+  ConnectedComponentsOptions,
+  latticeDBSCAN,
+  LatticeDBSCANOptions,
+  LatticeDBSCANResult,
+  LatticePoint,
+  RasterSource,
+  rasterToCells,
+  RasterToCellsOptions,
+  smoothCellValues,
+  SmoothCellValuesOptions,
+  zonalStats,
+  ZonalStatsOptions,
+  ZonalStatsResult,
+} from './analytics';
+import {
   bboxToCells,
   bigInt64ArrayToCells,
   cellsToBBox,
@@ -753,6 +771,68 @@ export class TriHex {
   }
 
   /**
+   * Partitions a set of TriHex cells into connected components over the discrete adjacency graph.
+   */
+  public static connectedComponents(
+    cells: TriHexId[],
+    options?: ConnectedComponentsOptions
+  ): TriHexId[][] {
+    return connectedComponents(cells, options);
+  }
+
+  /**
+   * Runs DBSCAN directly on the discrete TriHex adjacency graph using k-disk neighborhoods.
+   */
+  public static latticeDBSCAN(
+    points: LatticePoint[],
+    options: LatticeDBSCANOptions
+  ): LatticeDBSCANResult {
+    return latticeDBSCAN(points, options);
+  }
+
+  /**
+   * Applies discrete kernel smoothing / KDE over the TriHex adjacency graph.
+   */
+  public static smoothCellValues(
+    values: Map<TriHexId, number>,
+    options: SmoothCellValuesOptions
+  ): Map<TriHexId, number> {
+    return smoothCellValues(values, options);
+  }
+
+  /**
+   * Computes the spherical convex hull of a set of TriHex cells as a GeoJSON Polygon.
+   */
+  public static cellsToConvexHull(
+    cells: TriHexId[],
+    options?: CellsToConvexHullOptions
+  ): GeoJSONPolygonGeometry {
+    return cellsToConvexHull(cells, options);
+  }
+
+  /**
+   * Resamples a geographic raster onto TriHex cells at the target resolution.
+   */
+  public static rasterToCells(
+    raster: RasterSource,
+    resolution: number,
+    options?: RasterToCellsOptions
+  ): Map<TriHexId, number> {
+    return rasterToCells(raster, resolution, options);
+  }
+
+  /**
+   * Computes summary zonal statistics over the union of the provided TriHex cells.
+   */
+  public static zonalStats(
+    cells: TriHexId[],
+    raster: RasterSource,
+    options?: ZonalStatsOptions
+  ): ZonalStatsResult {
+    return zonalStats(cells, raster, options);
+  }
+
+  /**
    * Creates an instance of the Multi-Tier Mobility Dispatch Engine
    */
   public static createDispatchEngine(options?: DispatchEngineOptions): DispatchEngine {
@@ -762,6 +842,7 @@ export class TriHex {
 
 // Re-export all sub-modules and types
 export * from './adjacency';
+export * from './analytics';
 export * from './bounds';
 export * from './candidate-recall';
 export * from './compaction';

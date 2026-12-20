@@ -37,6 +37,8 @@ const REQUIRED_FILES = [
   'package/dist/esm/package.json',
   'package/dist/dispatch.js',
   'package/dist/esm/dispatch.js',
+  'package/dist/raster/index.js',
+  'package/dist/esm/raster/index.js',
   'package/sql/postgres/trihex.sql',
   'package/sql/postgres/trihex_postgis.sql',
   'package/sql/cloud/trihex.udf.js',

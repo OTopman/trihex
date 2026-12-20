@@ -1145,7 +1145,7 @@ function orderCyclic(center, points) {
   scored.sort((a, b) => a.angle - b.angle);
   return scored.map((s) => s.pt);
 }
-function getHexDual(id) {
+function resolveCanonicalDualVertex(id) {
   validateCellId(id);
   let face;
   let resolution;
@@ -1161,21 +1161,27 @@ function getHexDual(id) {
     const unpacked = unpackTriHexId(id);
     face = unpacked.face;
     resolution = unpacked.resolution;
-    const N2 = 1 << resolution;
+    const N = 1 << resolution;
     const [a] = mortonToCorners(unpacked.morton, resolution);
-    I = Math.round(a[0] * N2);
-    J = Math.round(a[1] * N2);
+    I = Math.round(a[0] * N);
+    J = Math.round(a[1] * N);
   }
   const can = getCanonicalVertex(face, resolution, I, J);
-  const N = 1 << resolution;
+  return { face: can.face, resolution, I: can.I, J: can.J, isCorner: can.isCorner };
+}
+function getHexDual(id) {
+  const can = resolveCanonicalDualVertex(id);
+  const N = 1 << can.resolution;
   const centerGeo = inverseProjectFromFace(can.face, can.I / N, can.J / N);
   const center3D = geoToVector3D(centerGeo.lat, centerGeo.lng);
-  const circumcenters = getCircumcentersForVertex(can.face, resolution, can.I, can.J);
+  const circumcenters = getCircumcentersForVertex(can.face, can.resolution, can.I, can.J);
   const ordered3D = orderCyclic(center3D, circumcenters);
   const boundary = ordered3D.map(vector3DToGeo);
-  const neighborVerts = getNeighborVertices(can.face, resolution, can.I, can.J);
-  const neighborIds = neighborVerts.map((nv) => packDualCellId(nv.face, resolution, nv.I, nv.J));
-  const canonicalDualId = packDualCellId(can.face, resolution, can.I, can.J);
+  const neighborVerts = getNeighborVertices(can.face, can.resolution, can.I, can.J);
+  const neighborIds = neighborVerts.map(
+    (nv) => packDualCellId(nv.face, can.resolution, nv.I, nv.J)
+  );
+  const canonicalDualId = packDualCellId(can.face, can.resolution, can.I, can.J);
   const isPentagon2 = circumcenters.length === 5;
   const degree = isPentagon2 ? 5 : 6;
   return {
@@ -1188,8 +1194,9 @@ function getHexDual(id) {
   };
 }
 function getHexNeighbors(id) {
-  const dual = getHexDual(id);
-  return dual.neighbors;
+  const can = resolveCanonicalDualVertex(id);
+  const neighborVerts = getNeighborVertices(can.face, can.resolution, can.I, can.J);
+  return neighborVerts.map((nv) => packDualCellId(nv.face, can.resolution, nv.I, nv.J));
 }
 function getHexDualBoundary(id) {
   const dual = getHexDual(id);
@@ -1414,6 +1421,705 @@ function dualToPrimalCells(id) {
     }
   }
   return triangles;
+}
+
+// src/analytics/components.ts
+function resolveMode(cells, mode) {
+  const effectiveMode = mode ?? (isDualCellId(cells[0]) ? "hexDual" : "triangle");
+  if (effectiveMode === "hexDual") {
+    if (!isDualCellId(cells[0])) {
+      throw new TypeError(
+        `Expected dual Voronoi cell IDs in 'hexDual' mode, received primal ID 0x${cells[0].toString(16)}`
+      );
+    }
+  } else if (!isPrimalCellId(cells[0])) {
+    throw new TypeError(
+      `Expected primal triangle cell IDs in 'triangle' mode, received dual ID 0x${cells[0].toString(16)}`
+    );
+  }
+  return effectiveMode;
+}
+function compareBigInt(a, b) {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+function connectedComponents(cells, options = {}) {
+  if (!Array.isArray(cells)) {
+    throw new TypeError("connectedComponents expects an array of TriHexId values");
+  }
+  if (cells.length === 0) {
+    return [];
+  }
+  for (const id of cells) {
+    validateCellId(id);
+  }
+  validateHomogeneousType(cells);
+  validateSameResolution(cells);
+  const mode = resolveMode(cells, options.mode);
+  const unique = [];
+  const indexOf = /* @__PURE__ */ new Map();
+  for (const id of cells) {
+    if (!indexOf.has(id)) {
+      indexOf.set(id, unique.length);
+      unique.push(id);
+    }
+  }
+  const n = unique.length;
+  const parent = new Int32Array(n);
+  const rank = new Uint8Array(n);
+  for (let i = 0; i < n; i++) parent[i] = i;
+  const find = (x) => {
+    let root = x;
+    while (parent[root] !== root) root = parent[root];
+    let curr = x;
+    while (parent[curr] !== root) {
+      const next = parent[curr];
+      parent[curr] = root;
+      curr = next;
+    }
+    return root;
+  };
+  const union = (a, b) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra === rb) return;
+    if (rank[ra] < rank[rb]) {
+      parent[ra] = rb;
+    } else if (rank[ra] > rank[rb]) {
+      parent[rb] = ra;
+    } else {
+      parent[rb] = ra;
+      rank[ra]++;
+    }
+  };
+  for (let i = 0; i < n; i++) {
+    const neighbors = mode === "hexDual" ? getHexNeighbors(unique[i]) : getCellNeighbors(unique[i]);
+    for (const nb of neighbors) {
+      const j = indexOf.get(nb);
+      if (j !== void 0) {
+        union(i, j);
+      }
+    }
+  }
+  const groups = /* @__PURE__ */ new Map();
+  for (let i = 0; i < n; i++) {
+    const root = find(i);
+    let list = groups.get(root);
+    if (!list) {
+      list = [];
+      groups.set(root, list);
+    }
+    list.push(unique[i]);
+  }
+  const components = Array.from(groups.values());
+  for (const comp of components) {
+    comp.sort(compareBigInt);
+  }
+  if (options.sortBy === "size") {
+    components.sort((a, b) => b.length - a.length || compareBigInt(a[0], b[0]));
+  } else {
+    components.sort((a, b) => compareBigInt(a[0], b[0]));
+  }
+  return components;
+}
+function latticeDBSCAN(points, options) {
+  if (!Array.isArray(points)) {
+    throw new TypeError("latticeDBSCAN expects an array of LatticePoint objects");
+  }
+  if (typeof options.minPts !== "number" || !Number.isFinite(options.minPts) || options.minPts <= 0) {
+    throw new RangeError(`minPts must be a finite positive number. Received ${options.minPts}`);
+  }
+  if (points.length === 0) {
+    return { clusters: [], noise: [] };
+  }
+  const weightByCell = /* @__PURE__ */ new Map();
+  const sampleIds = [];
+  for (const pt of points) {
+    validateCellId(pt.cell);
+    const w = pt.weight ?? 1;
+    if (typeof w !== "number" || !Number.isFinite(w) || w < 0) {
+      throw new RangeError(`Point weight must be a finite non-negative number. Received ${w}`);
+    }
+    if (!weightByCell.has(pt.cell)) {
+      sampleIds.push(pt.cell);
+      weightByCell.set(pt.cell, w);
+    } else {
+      weightByCell.set(pt.cell, weightByCell.get(pt.cell) + w);
+    }
+  }
+  validateHomogeneousType(sampleIds);
+  validateSameResolution(sampleIds);
+  const mode = resolveMode(sampleIds, options.mode);
+  const maxRadius = mode === "hexDual" ? MAX_HEX_RING_RADIUS : MAX_CELL_RING_RADIUS;
+  validateRadius(options.k, maxRadius);
+  const sortedCells = sampleIds.sort(compareBigInt);
+  const neighborsCache = /* @__PURE__ */ new Map();
+  const densityCache = /* @__PURE__ */ new Map();
+  const getOccupiedNeighbors = (cell) => {
+    const cached = neighborsCache.get(cell);
+    if (cached !== void 0) {
+      return { occupied: cached, weightSum: densityCache.get(cell) };
+    }
+    const disk = mode === "hexDual" ? hexRing(cell, options.k) : cellDisk(cell, options.k);
+    const occupied = [];
+    let weightSum = 0;
+    for (const candidate of disk) {
+      const w = weightByCell.get(candidate);
+      if (w !== void 0) {
+        occupied.push(candidate);
+        weightSum += w;
+      }
+    }
+    neighborsCache.set(cell, occupied);
+    densityCache.set(cell, weightSum);
+    return { occupied, weightSum };
+  };
+  const visited = /* @__PURE__ */ new Set();
+  const assigned = /* @__PURE__ */ new Set();
+  const clusters = [];
+  for (const cell of sortedCells) {
+    if (visited.has(cell)) continue;
+    visited.add(cell);
+    const { occupied, weightSum } = getOccupiedNeighbors(cell);
+    if (weightSum < options.minPts) {
+      continue;
+    }
+    const cluster = [cell];
+    assigned.add(cell);
+    const queue = [...occupied];
+    const inQueue = new Set(occupied);
+    let head = 0;
+    while (head < queue.length) {
+      const curr = queue[head++];
+      if (!visited.has(curr)) {
+        visited.add(curr);
+        const nbInfo = getOccupiedNeighbors(curr);
+        if (nbInfo.weightSum >= options.minPts) {
+          for (const next of nbInfo.occupied) {
+            if (!inQueue.has(next)) {
+              inQueue.add(next);
+              queue.push(next);
+            }
+          }
+        }
+      }
+      if (!assigned.has(curr)) {
+        assigned.add(curr);
+        cluster.push(curr);
+      }
+    }
+    cluster.sort(compareBigInt);
+    clusters.push(cluster);
+  }
+  const noise = sortedCells.filter((c) => !assigned.has(c));
+  clusters.sort((a, b) => compareBigInt(a[0], b[0]));
+  return { clusters, noise };
+}
+
+// src/analytics/hull.ts
+var EPS = 1e-12;
+function cross2D(o, a, b) {
+  return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+}
+function cellsToConvexHull(cells, options = {}) {
+  if (!Array.isArray(cells) || cells.length === 0) {
+    throw new RangeError("cellsToConvexHull requires a non-empty array of TriHexId values");
+  }
+  for (const id of cells) {
+    validateCellId(id);
+  }
+  validateHomogeneousType(cells);
+  const source = options.source ?? "boundaries";
+  if (source !== "centers" && source !== "boundaries") {
+    throw new TypeError(`Unsupported hull source "${String(source)}"`);
+  }
+  const mode = options.mode ?? (isDualCellId(cells[0]) ? "hexDual" : "triangle");
+  if (mode === "hexDual" && !isDualCellId(cells[0])) {
+    throw new TypeError(
+      `Expected dual Voronoi cell IDs in 'hexDual' mode, received primal ID 0x${cells[0].toString(16)}`
+    );
+  }
+  if (mode === "triangle" && !isPrimalCellId(cells[0])) {
+    throw new TypeError(
+      `Expected primal triangle cell IDs in 'triangle' mode, received dual ID 0x${cells[0].toString(16)}`
+    );
+  }
+  const vectors = [];
+  const seen = /* @__PURE__ */ new Set();
+  const addVec = (lat, lng) => {
+    const v = geoToVector3D(lat, lng);
+    const key = `${Math.round(v[0] * 1e9)},${Math.round(v[1] * 1e9)},${Math.round(v[2] * 1e9)}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      vectors.push(v);
+    }
+  };
+  for (const id of cells) {
+    if (source === "centers") {
+      const c = mode === "hexDual" ? getHexDual(id).center : cellToLatLng(id);
+      addVec(c.lat, c.lng);
+    } else {
+      const boundary = mode === "hexDual" ? getHexDualBoundary(id) : cellToBoundary(id);
+      for (const c of boundary) {
+        addVec(c.lat, c.lng);
+      }
+    }
+  }
+  if (vectors.length < 3) {
+    throw new RangeError(
+      `cellsToConvexHull requires at least 3 distinct points (received ${vectors.length})`
+    );
+  }
+  let sx = 0;
+  let sy = 0;
+  let sz = 0;
+  for (const v of vectors) {
+    sx += v[0];
+    sy += v[1];
+    sz += v[2];
+  }
+  const sLen = Math.hypot(sx, sy, sz);
+  if (sLen < EPS) {
+    throw new RangeError(
+      "cellsToConvexHull requires points strictly contained within an open hemisphere"
+    );
+  }
+  const mean = [sx / sLen, sy / sLen, sz / sLen];
+  for (const v of vectors) {
+    if (dotProduct(v, mean) <= EPS) {
+      throw new RangeError(
+        "cellsToConvexHull requires points strictly contained within an open hemisphere"
+      );
+    }
+  }
+  const ref = Math.abs(mean[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const e1 = normalize(crossProduct(ref, mean));
+  const e2 = crossProduct(mean, e1);
+  const projected = vectors.map((v) => {
+    const z = dotProduct(v, mean);
+    return {
+      x: dotProduct(v, e1) / z,
+      y: dotProduct(v, e2) / z,
+      vec: v
+    };
+  });
+  projected.sort((a, b) => a.x - b.x || a.y - b.y);
+  const lower = [];
+  for (const p of projected) {
+    while (lower.length >= 2 && cross2D(lower[lower.length - 2], lower[lower.length - 1], p) <= EPS) {
+      lower.pop();
+    }
+    lower.push(p);
+  }
+  const upper = [];
+  for (let i = projected.length - 1; i >= 0; i--) {
+    const p = projected[i];
+    while (upper.length >= 2 && cross2D(upper[upper.length - 2], upper[upper.length - 1], p) <= EPS) {
+      upper.pop();
+    }
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  const hull = lower.concat(upper);
+  if (hull.length < 3) {
+    throw new RangeError("cellsToConvexHull points are collinear; polygon hull is degenerate");
+  }
+  const ring = hull.map((p) => {
+    const g = vector3DToGeo(p.vec);
+    return [g.lng, g.lat];
+  });
+  ring.push([ring[0][0], ring[0][1]]);
+  return {
+    type: "Polygon",
+    coordinates: [ring]
+  };
+}
+
+// src/grid-traversal.ts
+function cellDiskDistances(originId, radius) {
+  validateCellId(originId);
+  validateRadius(radius, MAX_CELL_RING_RADIUS);
+  const result = [[originId]];
+  if (radius === 0) return result;
+  const visited = /* @__PURE__ */ new Set([originId.toString()]);
+  let frontier = [originId];
+  for (let distance = 1; distance <= radius; distance++) {
+    const next = [];
+    for (const cell of frontier) {
+      for (const neighbour of getCellNeighbors(cell)) {
+        const key = neighbour.toString();
+        if (!visited.has(key)) {
+          visited.add(key);
+          next.push(neighbour);
+        }
+      }
+    }
+    result.push(next);
+    frontier = next;
+  }
+  return result;
+}
+function hexRingDistances(originId, radius) {
+  validateCellId(originId);
+  validateRadius(radius, MAX_HEX_RING_RADIUS);
+  const dual = getHexDual(originId);
+  const rootId = dual.id;
+  const result = [[rootId]];
+  if (radius === 0) return result;
+  const visited = /* @__PURE__ */ new Set([rootId.toString()]);
+  let frontier = [rootId];
+  for (let distance = 1; distance <= radius; distance++) {
+    const next = [];
+    for (const cell of frontier) {
+      for (const neighbour of getHexNeighbors(cell)) {
+        const key = neighbour.toString();
+        if (!visited.has(key)) {
+          visited.add(key);
+          next.push(neighbour);
+        }
+      }
+    }
+    result.push(next);
+    frontier = next;
+  }
+  return result;
+}
+function gridDistance(origin, destination, options) {
+  validateCellId(origin);
+  validateCellId(destination);
+  validateHomogeneousType(origin, destination);
+  validateSameResolution(origin, destination);
+  if (origin === destination) {
+    return 0;
+  }
+  const isDual = isDualCellId(origin);
+  const getNeighbors = isDual ? getHexNeighbors : getCellNeighbors;
+  const maxHops = options?.maxHops ?? 500;
+  const originKey = origin.toString();
+  const destKey = destination.toString();
+  const forwardDistances = /* @__PURE__ */ new Map([[originKey, 0]]);
+  const backwardDistances = /* @__PURE__ */ new Map([[destKey, 0]]);
+  let forwardFrontier = [origin];
+  let backwardFrontier = [destination];
+  let forwardLevel = 0;
+  let backwardLevel = 0;
+  while (forwardFrontier.length > 0 && backwardFrontier.length > 0) {
+    if (forwardLevel + backwardLevel >= maxHops) {
+      throw new RangeError(
+        `Grid distance between cell 0x${origin.toString(16)} and 0x${destination.toString(16)} exceeds maximum permitted search budget (${maxHops} hops)`
+      );
+    }
+    if (forwardFrontier.length <= backwardFrontier.length) {
+      forwardLevel++;
+      const nextFrontier = [];
+      for (const curr of forwardFrontier) {
+        const d = forwardDistances.get(curr.toString());
+        for (const nbr of getNeighbors(curr)) {
+          const key = nbr.toString();
+          if (backwardDistances.has(key)) {
+            return d + 1 + backwardDistances.get(key);
+          }
+          if (!forwardDistances.has(key)) {
+            forwardDistances.set(key, d + 1);
+            nextFrontier.push(nbr);
+          }
+        }
+      }
+      forwardFrontier = nextFrontier;
+    } else {
+      backwardLevel++;
+      const nextFrontier = [];
+      for (const curr of backwardFrontier) {
+        const d = backwardDistances.get(curr.toString());
+        for (const nbr of getNeighbors(curr)) {
+          const key = nbr.toString();
+          if (forwardDistances.has(key)) {
+            return forwardDistances.get(key) + 1 + d;
+          }
+          if (!backwardDistances.has(key)) {
+            backwardDistances.set(key, d + 1);
+            nextFrontier.push(nbr);
+          }
+        }
+      }
+      backwardFrontier = nextFrontier;
+    }
+  }
+  throw new RangeError(
+    `No grid path found between cell 0x${origin.toString(16)} and 0x${destination.toString(16)}`
+  );
+}
+function gridPath(origin, destination, options) {
+  validateCellId(origin);
+  validateCellId(destination);
+  validateHomogeneousType(origin, destination);
+  validateSameResolution(origin, destination);
+  if (origin === destination) {
+    return [origin];
+  }
+  const isDual = isDualCellId(origin);
+  const getNeighbors = isDual ? getHexNeighbors : getCellNeighbors;
+  const maxHops = options?.maxHops ?? 500;
+  const originKey = origin.toString();
+  const destKey = destination.toString();
+  const forwardParents = /* @__PURE__ */ new Map([[originKey, null]]);
+  const backwardParents = /* @__PURE__ */ new Map([[destKey, null]]);
+  let forwardFrontier = [origin];
+  let backwardFrontier = [destination];
+  let forwardLevel = 0;
+  let backwardLevel = 0;
+  let meetingNodeA = null;
+  let meetingNodeB = null;
+  searchLoop: while (forwardFrontier.length > 0 && backwardFrontier.length > 0) {
+    if (forwardLevel + backwardLevel >= maxHops) {
+      throw new RangeError(
+        `Grid path between cell 0x${origin.toString(16)} and 0x${destination.toString(16)} exceeds maximum permitted search budget (${maxHops} hops)`
+      );
+    }
+    if (forwardFrontier.length <= backwardFrontier.length) {
+      forwardLevel++;
+      const nextFrontier = [];
+      for (const curr of forwardFrontier) {
+        for (const nbr of getNeighbors(curr)) {
+          const key = nbr.toString();
+          if (backwardParents.has(key)) {
+            meetingNodeA = curr;
+            meetingNodeB = nbr;
+            break searchLoop;
+          }
+          if (!forwardParents.has(key)) {
+            forwardParents.set(key, curr);
+            nextFrontier.push(nbr);
+          }
+        }
+      }
+      forwardFrontier = nextFrontier;
+    } else {
+      backwardLevel++;
+      const nextFrontier = [];
+      for (const curr of backwardFrontier) {
+        for (const nbr of getNeighbors(curr)) {
+          const key = nbr.toString();
+          if (forwardParents.has(key)) {
+            meetingNodeA = nbr;
+            meetingNodeB = curr;
+            break searchLoop;
+          }
+          if (!backwardParents.has(key)) {
+            backwardParents.set(key, curr);
+            nextFrontier.push(nbr);
+          }
+        }
+      }
+      backwardFrontier = nextFrontier;
+    }
+  }
+  if (meetingNodeA === null || meetingNodeB === null) {
+    throw new RangeError(
+      `No grid path found between cell 0x${origin.toString(16)} and 0x${destination.toString(16)}`
+    );
+  }
+  const pathForward = [];
+  let currA = meetingNodeA;
+  while (currA !== null) {
+    pathForward.push(currA);
+    currA = forwardParents.get(currA.toString()) ?? null;
+  }
+  pathForward.reverse();
+  const pathBackward = [];
+  let currB = meetingNodeB;
+  while (currB !== null) {
+    pathBackward.push(currB);
+    currB = backwardParents.get(currB.toString()) ?? null;
+  }
+  return [...pathForward, ...pathBackward];
+}
+
+// src/spatial-metrics.ts
+var EARTH_RADIUS_METERS2 = 63710088e-1;
+var TOTAL_SPHERE_STERADIANS = 4 * Math.PI;
+var ICOSAHEDRON_EDGE_ANGLE_RAD = Math.acos(1 / Math.sqrt(5));
+function sphericalExcess(v1, v2, v3) {
+  const u1 = normalize(v1);
+  const u2 = normalize(v2);
+  const u3 = normalize(v3);
+  const cross = [
+    u2[1] * u3[2] - u2[2] * u3[1],
+    u2[2] * u3[0] - u2[0] * u3[2],
+    u2[0] * u3[1] - u2[1] * u3[0]
+  ];
+  const num = u1[0] * cross[0] + u1[1] * cross[1] + u1[2] * cross[2];
+  const dot12 = u1[0] * u2[0] + u1[1] * u2[1] + u1[2] * u2[2];
+  const dot23 = u2[0] * u3[0] + u2[1] * u3[1] + u2[2] * u3[2];
+  const dot31 = u3[0] * u1[0] + u3[1] * u1[1] + u3[2] * u1[2];
+  const den = 1 + dot12 + dot23 + dot31;
+  return 2 * Math.abs(Math.atan2(num, den));
+}
+function convertAreaFromSteradians(steradians, unit = "m2") {
+  if (unit === "rads2") {
+    return steradians;
+  }
+  const m2 = steradians * EARTH_RADIUS_METERS2 * EARTH_RADIUS_METERS2;
+  if (unit === "km2") {
+    return m2 / 1e6;
+  }
+  return m2;
+}
+function sphericalPolygonArea(coordinates, unit = "m2") {
+  if (!Array.isArray(coordinates) || coordinates.length < 3) {
+    return 0;
+  }
+  let coords = coordinates;
+  const first = coordinates[0];
+  const last = coordinates[coordinates.length - 1];
+  if (coordinates.length > 3 && Math.abs(first.lat - last.lat) < 1e-12 && Math.abs(first.lng - last.lng) < 1e-12) {
+    coords = coordinates.slice(0, -1);
+  }
+  const n = coords.length;
+  if (n < 3) {
+    return 0;
+  }
+  const vectors = coords.map((c) => geoToVector3D(c.lat, c.lng));
+  if (n === 3) {
+    const excess2 = sphericalExcess(vectors[0], vectors[1], vectors[2]);
+    return convertAreaFromSteradians(excess2, unit);
+  }
+  let cx = 0;
+  let cy = 0;
+  let cz = 0;
+  for (let i = 0; i < n; i++) {
+    cx += vectors[i][0];
+    cy += vectors[i][1];
+    cz += vectors[i][2];
+  }
+  const centroid = normalize([cx, cy, cz]);
+  let totalExcess = 0;
+  for (let i = 0; i < n; i++) {
+    const v1 = vectors[i];
+    const v2 = vectors[(i + 1) % n];
+    const cross = [
+      v1[1] * v2[2] - v1[2] * v2[1],
+      v1[2] * v2[0] - v1[0] * v2[2],
+      v1[0] * v2[1] - v1[1] * v2[0]
+    ];
+    const num = centroid[0] * cross[0] + centroid[1] * cross[1] + centroid[2] * cross[2];
+    const dot12 = v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2];
+    const dotC1 = centroid[0] * v1[0] + centroid[1] * v1[1] + centroid[2] * v1[2];
+    const dotC2 = centroid[0] * v2[0] + centroid[1] * v2[1] + centroid[2] * v2[2];
+    const den = 1 + dot12 + dotC1 + dotC2;
+    totalExcess += 2 * Math.atan2(num, den);
+  }
+  const excess = Math.abs(totalExcess);
+  return convertAreaFromSteradians(excess, unit);
+}
+function cellArea(id, unit = "m2") {
+  validateCellId(id);
+  const boundary = isDualCellId(id) ? getHexDualBoundary(id) : cellToBoundary(id);
+  return sphericalPolygonArea(boundary, unit);
+}
+function cellPerimeter(id, unit = "m") {
+  validateCellId(id);
+  const boundary = isDualCellId(id) ? getHexDualBoundary(id) : cellToBoundary(id);
+  const n = boundary.length;
+  let totalMeters = 0;
+  for (let i = 0; i < n; i++) {
+    totalMeters += geodesicDistance(boundary[i], boundary[(i + 1) % n]);
+  }
+  return unit === "km" ? totalMeters / 1e3 : totalMeters;
+}
+function getResolutionAvgArea(resolution, mode = "triangle", unit = "m2") {
+  validateResolution(resolution);
+  const cellCount = mode === "hexDual" ? 10 * Math.pow(4, resolution) + 2 : 20 * Math.pow(4, resolution);
+  const steradians = TOTAL_SPHERE_STERADIANS / cellCount;
+  return convertAreaFromSteradians(steradians, unit);
+}
+function getResolutionAvgEdgeLength(resolution, unit = "m") {
+  validateResolution(resolution);
+  const edgeAngleRad = ICOSAHEDRON_EDGE_ANGLE_RAD / Math.pow(2, resolution);
+  const lengthMeters = edgeAngleRad * EARTH_RADIUS_METERS2;
+  return unit === "km" ? lengthMeters / 1e3 : lengthMeters;
+}
+
+// src/analytics/smoothing.ts
+function smoothCellValues(values, options) {
+  if (!(values instanceof Map)) {
+    throw new TypeError("smoothCellValues expects a Map<TriHexId, number>");
+  }
+  if (values.size === 0) {
+    return /* @__PURE__ */ new Map();
+  }
+  const cells = [];
+  for (const [id, val] of values) {
+    validateCellId(id);
+    if (typeof val !== "number" || !Number.isFinite(val)) {
+      throw new RangeError(`Cell value must be a finite number. Received ${val}`);
+    }
+    cells.push(id);
+  }
+  validateHomogeneousType(cells);
+  validateSameResolution(cells);
+  const mode = options.mode ?? (isDualCellId(cells[0]) ? "hexDual" : "triangle");
+  if (mode === "hexDual" && !isDualCellId(cells[0])) {
+    throw new TypeError(
+      `Expected dual Voronoi cell IDs in 'hexDual' mode, received primal ID 0x${cells[0].toString(16)}`
+    );
+  }
+  if (mode === "triangle" && !isPrimalCellId(cells[0])) {
+    throw new TypeError(
+      `Expected primal triangle cell IDs in 'triangle' mode, received dual ID 0x${cells[0].toString(16)}`
+    );
+  }
+  const maxRadius = mode === "hexDual" ? MAX_HEX_RING_RADIUS : MAX_CELL_RING_RADIUS;
+  validateRadius(options.k, maxRadius);
+  const kernel = options.kernel ?? "gaussian";
+  if (kernel !== "gaussian" && kernel !== "uniform" && kernel !== "idw") {
+    throw new TypeError(`Unsupported smoothing kernel "${String(kernel)}"`);
+  }
+  const distanceUnit = options.distanceUnit ?? "hops";
+  if (distanceUnit !== "hops" && distanceUnit !== "m") {
+    throw new TypeError(`Unsupported distanceUnit "${String(distanceUnit)}"`);
+  }
+  const resolution = getCellResolution(cells[0]);
+  const scale = distanceUnit === "m" ? getResolutionAvgEdgeLength(resolution, "m") : 1;
+  const sigma = options.sigma ?? Math.max(1, options.k / 2) * scale;
+  const power = options.power ?? 1;
+  const normalize2 = options.normalize ?? true;
+  if (typeof sigma !== "number" || !Number.isFinite(sigma) || sigma <= 0) {
+    throw new RangeError(`sigma must be a finite positive number. Received ${sigma}`);
+  }
+  if (typeof power !== "number" || !Number.isFinite(power) || power <= 0) {
+    throw new RangeError(`power must be a finite positive number. Received ${power}`);
+  }
+  const shellWeights = new Array(options.k + 1);
+  for (let d = 0; d <= options.k; d++) {
+    if (kernel === "uniform") {
+      shellWeights[d] = 1;
+    } else if (kernel === "gaussian") {
+      const dist = d * scale;
+      shellWeights[d] = Math.exp(-(dist * dist) / (2 * sigma * sigma));
+    } else {
+      shellWeights[d] = 1 / Math.pow(d + 1, power);
+    }
+  }
+  const result = /* @__PURE__ */ new Map();
+  for (const [cell, value] of values) {
+    const shells = mode === "hexDual" ? hexRingDistances(cell, options.k) : cellDiskDistances(cell, options.k);
+    let totalWeight = 1;
+    if (normalize2) {
+      totalWeight = 0;
+      for (let d = 0; d < shells.length; d++) {
+        totalWeight += shells[d].length * shellWeights[d];
+      }
+    }
+    for (let d = 0; d < shells.length; d++) {
+      const w = shellWeights[d] / totalWeight;
+      const contrib = value * w;
+      for (const target of shells[d]) {
+        result.set(target, (result.get(target) ?? 0) + contrib);
+      }
+    }
+  }
+  return result;
 }
 
 // src/compaction.ts
@@ -1764,111 +2470,6 @@ function polygonToCompactedCells(polygonInput, resolution, options) {
   return compactCells(cells);
 }
 
-// src/spatial-metrics.ts
-var EARTH_RADIUS_METERS2 = 63710088e-1;
-var TOTAL_SPHERE_STERADIANS = 4 * Math.PI;
-var ICOSAHEDRON_EDGE_ANGLE_RAD = Math.acos(1 / Math.sqrt(5));
-function sphericalExcess(v1, v2, v3) {
-  const u1 = normalize(v1);
-  const u2 = normalize(v2);
-  const u3 = normalize(v3);
-  const cross = [
-    u2[1] * u3[2] - u2[2] * u3[1],
-    u2[2] * u3[0] - u2[0] * u3[2],
-    u2[0] * u3[1] - u2[1] * u3[0]
-  ];
-  const num = u1[0] * cross[0] + u1[1] * cross[1] + u1[2] * cross[2];
-  const dot12 = u1[0] * u2[0] + u1[1] * u2[1] + u1[2] * u2[2];
-  const dot23 = u2[0] * u3[0] + u2[1] * u3[1] + u2[2] * u3[2];
-  const dot31 = u3[0] * u1[0] + u3[1] * u1[1] + u3[2] * u1[2];
-  const den = 1 + dot12 + dot23 + dot31;
-  return 2 * Math.abs(Math.atan2(num, den));
-}
-function convertAreaFromSteradians(steradians, unit = "m2") {
-  if (unit === "rads2") {
-    return steradians;
-  }
-  const m2 = steradians * EARTH_RADIUS_METERS2 * EARTH_RADIUS_METERS2;
-  if (unit === "km2") {
-    return m2 / 1e6;
-  }
-  return m2;
-}
-function sphericalPolygonArea(coordinates, unit = "m2") {
-  if (!Array.isArray(coordinates) || coordinates.length < 3) {
-    return 0;
-  }
-  let coords = coordinates;
-  const first = coordinates[0];
-  const last = coordinates[coordinates.length - 1];
-  if (coordinates.length > 3 && Math.abs(first.lat - last.lat) < 1e-12 && Math.abs(first.lng - last.lng) < 1e-12) {
-    coords = coordinates.slice(0, -1);
-  }
-  const n = coords.length;
-  if (n < 3) {
-    return 0;
-  }
-  const vectors = coords.map((c) => geoToVector3D(c.lat, c.lng));
-  if (n === 3) {
-    const excess2 = sphericalExcess(vectors[0], vectors[1], vectors[2]);
-    return convertAreaFromSteradians(excess2, unit);
-  }
-  let cx = 0;
-  let cy = 0;
-  let cz = 0;
-  for (let i = 0; i < n; i++) {
-    cx += vectors[i][0];
-    cy += vectors[i][1];
-    cz += vectors[i][2];
-  }
-  const centroid = normalize([cx, cy, cz]);
-  let totalExcess = 0;
-  for (let i = 0; i < n; i++) {
-    const v1 = vectors[i];
-    const v2 = vectors[(i + 1) % n];
-    const cross = [
-      v1[1] * v2[2] - v1[2] * v2[1],
-      v1[2] * v2[0] - v1[0] * v2[2],
-      v1[0] * v2[1] - v1[1] * v2[0]
-    ];
-    const num = centroid[0] * cross[0] + centroid[1] * cross[1] + centroid[2] * cross[2];
-    const dot12 = v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2];
-    const dotC1 = centroid[0] * v1[0] + centroid[1] * v1[1] + centroid[2] * v1[2];
-    const dotC2 = centroid[0] * v2[0] + centroid[1] * v2[1] + centroid[2] * v2[2];
-    const den = 1 + dot12 + dotC1 + dotC2;
-    totalExcess += 2 * Math.atan2(num, den);
-  }
-  const excess = Math.abs(totalExcess);
-  return convertAreaFromSteradians(excess, unit);
-}
-function cellArea(id, unit = "m2") {
-  validateCellId(id);
-  const boundary = isDualCellId(id) ? getHexDualBoundary(id) : cellToBoundary(id);
-  return sphericalPolygonArea(boundary, unit);
-}
-function cellPerimeter(id, unit = "m") {
-  validateCellId(id);
-  const boundary = isDualCellId(id) ? getHexDualBoundary(id) : cellToBoundary(id);
-  const n = boundary.length;
-  let totalMeters = 0;
-  for (let i = 0; i < n; i++) {
-    totalMeters += geodesicDistance(boundary[i], boundary[(i + 1) % n]);
-  }
-  return unit === "km" ? totalMeters / 1e3 : totalMeters;
-}
-function getResolutionAvgArea(resolution, mode = "triangle", unit = "m2") {
-  validateResolution(resolution);
-  const cellCount = mode === "hexDual" ? 10 * Math.pow(4, resolution) + 2 : 20 * Math.pow(4, resolution);
-  const steradians = TOTAL_SPHERE_STERADIANS / cellCount;
-  return convertAreaFromSteradians(steradians, unit);
-}
-function getResolutionAvgEdgeLength(resolution, unit = "m") {
-  validateResolution(resolution);
-  const edgeAngleRad = ICOSAHEDRON_EDGE_ANGLE_RAD / Math.pow(2, resolution);
-  const lengthMeters = edgeAngleRad * EARTH_RADIUS_METERS2;
-  return unit === "km" ? lengthMeters / 1e3 : lengthMeters;
-}
-
 // src/spherical.ts
 function getRingSignedExcess(ring) {
   const n = ring.length - 1;
@@ -1966,7 +2567,7 @@ var NORTH_POLE = [0, 0, 1];
 var SOUTH_POLE = [0, 0, -1];
 var PARALLEL_STEP_DEG = 0.5;
 var POLE_EPS_DEG = 1e-9;
-var EPS = 1e-12;
+var EPS2 = 1e-12;
 function clampUnit(x) {
   return Math.max(-1, Math.min(1, x));
 }
@@ -1974,7 +2575,7 @@ function latFromZ(z) {
   return Math.asin(clampUnit(z)) * RAD2DEG2;
 }
 function isOnMinorArc(p, a, b, n) {
-  return dotProduct(crossProduct(a, p), n) >= -EPS && dotProduct(crossProduct(p, b), n) >= -EPS;
+  return dotProduct(crossProduct(a, p), n) >= -EPS2 && dotProduct(crossProduct(p, b), n) >= -EPS2;
 }
 function arcLatExtrema(a, b) {
   const latA = latFromZ(a[2]);
@@ -1983,7 +2584,7 @@ function arcLatExtrema(a, b) {
   let maxLat = Math.max(latA, latB);
   const nRaw = crossProduct(a, b);
   const nLen = Math.hypot(nRaw[0], nRaw[1], nRaw[2]);
-  if (nLen < EPS) {
+  if (nLen < EPS2) {
     return [minLat, maxLat];
   }
   const n = [nRaw[0] / nLen, nRaw[1] / nLen, nRaw[2] / nLen];
@@ -1991,7 +2592,7 @@ function arcLatExtrema(a, b) {
   const py = -n[1] * n[2];
   const pz = 1 - n[2] * n[2];
   const pLen = Math.hypot(px, py, pz);
-  if (pLen < EPS) {
+  if (pLen < EPS2) {
     return [minLat, maxLat];
   }
   const pMax = [px / pLen, py / pLen, pz / pLen];
@@ -2031,7 +2632,7 @@ function mergeLongitudeIntervals(intervals) {
   for (let i = 1; i < sorted.length; i++) {
     const curr = merged[merged.length - 1];
     const next = sorted[i];
-    if (next[0] <= curr[1] + EPS) {
+    if (next[0] <= curr[1] + EPS2) {
       if (next[1] > curr[1]) curr[1] = next[1];
     } else {
       merged.push([next[0], next[1]]);
@@ -2053,7 +2654,7 @@ function mergeLongitudeIntervals(intervals) {
       gapEnd = b[0];
     }
   }
-  if (maxGap <= EPS) {
+  if (maxGap <= EPS2) {
     return [-180, 180];
   }
   return [gapEnd, gapStart];
@@ -2204,7 +2805,7 @@ function cellsToCentroid(cells, options) {
     sz += w * v[2];
   }
   const len = Math.hypot(sx, sy, sz);
-  if (len < EPS) {
+  if (len < EPS2) {
     throw new RangeError("Centroid is undefined (cell vectors cancel out or total weight is zero)");
   }
   return vector3DToGeo(normalize([sx, sy, sz]));
@@ -2257,6 +2858,273 @@ function bigInt64ArrayToCells(arr) {
     out[i] = id;
   }
   return out;
+}
+
+// src/analytics/zonal.ts
+var DEFAULT_MAX_PIXELS = 4e6;
+var METERS_PER_DEG_LAT = 111320;
+function validateRaster(raster) {
+  if (!raster || typeof raster.read !== "function") {
+    throw new TypeError("Expected a RasterSource object with a read(x, y) function");
+  }
+  if (!Number.isInteger(raster.width) || raster.width <= 0 || !Number.isInteger(raster.height) || raster.height <= 0) {
+    throw new RangeError(
+      `Raster dimensions must be positive integers. Received ${raster.width}x${raster.height}`
+    );
+  }
+  if (!Array.isArray(raster.geoTransform) || raster.geoTransform.length !== 6) {
+    throw new TypeError("Raster geoTransform must be a 6-element numeric tuple");
+  }
+}
+function isValidPixel(value, noData) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return false;
+  if (noData !== void 0 && !Number.isNaN(noData) && value === noData) return false;
+  return true;
+}
+function pixelToGeo(gt, col, row) {
+  const lng = gt[0] + col * gt[1] + row * gt[2];
+  const lat = gt[3] + col * gt[4] + row * gt[5];
+  return { lat, lng };
+}
+function geoToPixel(gt, lat, lng) {
+  const det = gt[1] * gt[5] - gt[2] * gt[4];
+  if (Math.abs(det) < 1e-18) return null;
+  const dx = lng - gt[0];
+  const dy = lat - gt[3];
+  return {
+    col: (gt[5] * dx - gt[2] * dy) / det,
+    row: (-gt[4] * dx + gt[1] * dy) / det
+  };
+}
+function normalizeLng(lng) {
+  let out = lng;
+  while (out < -180) out += 360;
+  while (out > 180) out -= 360;
+  return out;
+}
+function encodePoint(lat, lng, resolution, mode) {
+  if (mode === "hexDual") {
+    return latLngToDualCell(lat, lng, resolution);
+  }
+  const vec = geoToVector3D(lat, lng);
+  const proj = projectToFace(vec);
+  const { morton } = barycentricToMorton(proj.u, proj.v, resolution);
+  return packTriHexId(proj.face, resolution, morton);
+}
+function rasterBBox(raster) {
+  const corners = [
+    pixelToGeo(raster.geoTransform, 0, 0),
+    pixelToGeo(raster.geoTransform, raster.width, 0),
+    pixelToGeo(raster.geoTransform, 0, raster.height),
+    pixelToGeo(raster.geoTransform, raster.width, raster.height)
+  ];
+  let minLat = Infinity;
+  let maxLat = -Infinity;
+  let minLng = Infinity;
+  let maxLng = -Infinity;
+  for (const c of corners) {
+    if (c.lat < minLat) minLat = c.lat;
+    if (c.lat > maxLat) maxLat = c.lat;
+    if (c.lng < minLng) minLng = c.lng;
+    if (c.lng > maxLng) maxLng = c.lng;
+  }
+  return [
+    Math.max(-180, Math.min(180, minLng)),
+    Math.max(-90, Math.min(90, minLat)),
+    Math.max(-180, Math.min(180, maxLng)),
+    Math.max(-90, Math.min(90, maxLat))
+  ];
+}
+function pixelSpacingMeters(raster) {
+  const mid = pixelToGeo(raster.geoTransform, raster.width * 0.5, raster.height * 0.5);
+  const cosLat = Math.max(1e-6, Math.cos(mid.lat * Math.PI / 180));
+  const gt = raster.geoTransform;
+  const dxDeg = Math.hypot(gt[1], gt[4]);
+  const dyDeg = Math.hypot(gt[2], gt[5]);
+  return Math.max(dxDeg * METERS_PER_DEG_LAT * cosLat, dyDeg * METERS_PER_DEG_LAT);
+}
+function updateAcc(acc, value) {
+  acc.sum += value;
+  acc.count += 1;
+  if (value < acc.min) acc.min = value;
+  if (value > acc.max) acc.max = value;
+}
+function finalizeAcc(acc, agg) {
+  switch (agg) {
+    case "sum":
+      return acc.sum;
+    case "min":
+      return acc.min;
+    case "max":
+      return acc.max;
+    case "count":
+      return acc.count;
+    case "mean":
+      return acc.sum / acc.count;
+  }
+}
+function rasterToCells(raster, resolution, options = {}) {
+  validateRaster(raster);
+  validateResolution(resolution);
+  const agg = options.agg ?? "mean";
+  if (agg !== "mean" && agg !== "sum" && agg !== "max" && agg !== "min" && agg !== "count") {
+    throw new TypeError(`Unsupported raster aggregation "${String(agg)}"`);
+  }
+  const mode = options.mode ?? "triangle";
+  const maxPixels = options.maxPixels ?? DEFAULT_MAX_PIXELS;
+  const cellEdgeMeters = getResolutionAvgEdgeLength(resolution, "m");
+  const pxMeters = pixelSpacingMeters(raster);
+  const accumulators = /* @__PURE__ */ new Map();
+  const record = (id, value) => {
+    let acc = accumulators.get(id);
+    if (!acc) {
+      acc = { sum: 0, min: Infinity, max: -Infinity, count: 0 };
+      accumulators.set(id, acc);
+    }
+    updateAcc(acc, value);
+  };
+  if (pxMeters <= cellEdgeMeters) {
+    const totalPixels = raster.width * raster.height;
+    if (totalPixels > maxPixels) {
+      throw new RangeError(
+        `rasterToCells: raster contains ${totalPixels.toLocaleString()} pixels, exceeding maxPixels (${maxPixels.toLocaleString()})`
+      );
+    }
+    for (let y = 0; y < raster.height; y++) {
+      for (let x = 0; x < raster.width; x++) {
+        const value = raster.read(x, y);
+        if (!isValidPixel(value, raster.noData)) continue;
+        const { lat, lng } = pixelToGeo(raster.geoTransform, x + 0.5, y + 0.5);
+        if (lat < -90 || lat > 90) continue;
+        const id = encodePoint(lat, normalizeLng(lng), resolution, mode);
+        record(id, value);
+      }
+    }
+  } else {
+    const bbox = rasterBBox(raster);
+    const primalCells = bboxToCells(bbox, resolution);
+    const seen = /* @__PURE__ */ new Set();
+    const candidates = mode === "hexDual" ? primalCells.flatMap((c) => {
+      const p = cellToLatLng(c);
+      return [latLngToDualCell(p.lat, p.lng, resolution)];
+    }) : primalCells;
+    for (const id of candidates) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const center = mode === "hexDual" ? getHexDual(id).center : cellToLatLng(id);
+      const px = geoToPixel(raster.geoTransform, center.lat, center.lng);
+      if (!px) continue;
+      const x = Math.floor(px.col);
+      const y = Math.floor(px.row);
+      if (x < 0 || x >= raster.width || y < 0 || y >= raster.height) continue;
+      const value = raster.read(x, y);
+      if (!isValidPixel(value, raster.noData)) continue;
+      record(id, value);
+    }
+  }
+  const out = /* @__PURE__ */ new Map();
+  for (const [id, acc] of accumulators) {
+    out.set(id, finalizeAcc(acc, agg));
+  }
+  return out;
+}
+function zonalStats(cells, raster, options = {}) {
+  validateRaster(raster);
+  if (!Array.isArray(cells)) {
+    throw new TypeError("zonalStats expects an array of TriHexId values");
+  }
+  if (cells.length === 0) {
+    return { mean: NaN, sum: 0, min: NaN, max: NaN, count: 0 };
+  }
+  for (const id of cells) {
+    validateCellId(id);
+  }
+  validateHomogeneousType(cells);
+  validateSameResolution(cells);
+  const mode = options.mode ?? (isDualCellId(cells[0]) ? "hexDual" : "triangle");
+  if (mode === "hexDual" && !isDualCellId(cells[0])) {
+    throw new TypeError(
+      `Expected dual Voronoi cell IDs in 'hexDual' mode, received primal ID 0x${cells[0].toString(16)}`
+    );
+  }
+  if (mode === "triangle" && !isPrimalCellId(cells[0])) {
+    throw new TypeError(
+      `Expected primal triangle cell IDs in 'triangle' mode, received dual ID 0x${cells[0].toString(16)}`
+    );
+  }
+  const resolution = Number(cells[0] >> 54n & 0x0fn);
+  const maxPixels = options.maxPixels ?? DEFAULT_MAX_PIXELS;
+  const cellSet = new Set(cells);
+  const acc = { sum: 0, min: Infinity, max: -Infinity, count: 0 };
+  const cellEdgeMeters = getResolutionAvgEdgeLength(resolution, "m");
+  const pxMeters = pixelSpacingMeters(raster);
+  if (pxMeters > cellEdgeMeters) {
+    for (const id of cellSet) {
+      const center = mode === "hexDual" ? getHexDual(id).center : cellToLatLng(id);
+      const px = geoToPixel(raster.geoTransform, center.lat, center.lng);
+      if (!px) continue;
+      const x = Math.floor(px.col);
+      const y = Math.floor(px.row);
+      if (x < 0 || x >= raster.width || y < 0 || y >= raster.height) continue;
+      const value = raster.read(x, y);
+      if (isValidPixel(value, raster.noData)) {
+        updateAcc(acc, value);
+      }
+    }
+  } else {
+    const bbox = cellsToBBox(cells, mode);
+    const lngWindows = bbox[0] <= bbox[2] ? [[bbox[0], bbox[2]]] : [
+      [bbox[0], 180],
+      [-180, bbox[2]]
+    ];
+    let totalWindowPixels = 0;
+    const windows = [];
+    for (const [wMinLng, wMaxLng] of lngWindows) {
+      const corners = [
+        geoToPixel(raster.geoTransform, bbox[1], wMinLng),
+        geoToPixel(raster.geoTransform, bbox[1], wMaxLng),
+        geoToPixel(raster.geoTransform, bbox[3], wMinLng),
+        geoToPixel(raster.geoTransform, bbox[3], wMaxLng)
+      ].filter((p) => p !== null);
+      if (corners.length === 0) continue;
+      const x0 = Math.max(0, Math.floor(Math.min(...corners.map((p) => p.col))));
+      const x1 = Math.min(raster.width - 1, Math.ceil(Math.max(...corners.map((p) => p.col))));
+      const y0 = Math.max(0, Math.floor(Math.min(...corners.map((p) => p.row))));
+      const y1 = Math.min(raster.height - 1, Math.ceil(Math.max(...corners.map((p) => p.row))));
+      if (x0 > x1 || y0 > y1) continue;
+      totalWindowPixels += (x1 - x0 + 1) * (y1 - y0 + 1);
+      windows.push({ x0, x1, y0, y1 });
+    }
+    if (totalWindowPixels > maxPixels) {
+      throw new RangeError(
+        `zonalStats: pixel window contains ${totalWindowPixels.toLocaleString()} pixels, exceeding maxPixels (${maxPixels.toLocaleString()})`
+      );
+    }
+    for (const win of windows) {
+      for (let y = win.y0; y <= win.y1; y++) {
+        for (let x = win.x0; x <= win.x1; x++) {
+          const { lat, lng } = pixelToGeo(raster.geoTransform, x + 0.5, y + 0.5);
+          if (lat < -90 || lat > 90) continue;
+          const id = encodePoint(lat, normalizeLng(lng), resolution, mode);
+          if (!cellSet.has(id)) continue;
+          const value = raster.read(x, y);
+          if (isValidPixel(value, raster.noData)) {
+            updateAcc(acc, value);
+          }
+        }
+      }
+    }
+  }
+  if (acc.count === 0) {
+    return { mean: NaN, sum: 0, min: NaN, max: NaN, count: 0 };
+  }
+  return {
+    mean: acc.sum / acc.count,
+    sum: acc.sum,
+    min: acc.min,
+    max: acc.max,
+    count: acc.count
+  };
 }
 
 // src/directed-edge.ts
@@ -3145,206 +4013,6 @@ function cellsToGeoJSON(ids, mode = "triangle") {
   };
 }
 
-// src/grid-traversal.ts
-function cellDiskDistances(originId, radius) {
-  validateCellId(originId);
-  validateRadius(radius, MAX_CELL_RING_RADIUS);
-  const result = [[originId]];
-  if (radius === 0) return result;
-  const visited = /* @__PURE__ */ new Set([originId.toString()]);
-  let frontier = [originId];
-  for (let distance = 1; distance <= radius; distance++) {
-    const next = [];
-    for (const cell of frontier) {
-      for (const neighbour of getCellNeighbors(cell)) {
-        const key = neighbour.toString();
-        if (!visited.has(key)) {
-          visited.add(key);
-          next.push(neighbour);
-        }
-      }
-    }
-    result.push(next);
-    frontier = next;
-  }
-  return result;
-}
-function hexRingDistances(originId, radius) {
-  validateCellId(originId);
-  validateRadius(radius, MAX_HEX_RING_RADIUS);
-  const dual = getHexDual(originId);
-  const rootId = dual.id;
-  const result = [[rootId]];
-  if (radius === 0) return result;
-  const visited = /* @__PURE__ */ new Set([rootId.toString()]);
-  let frontier = [rootId];
-  for (let distance = 1; distance <= radius; distance++) {
-    const next = [];
-    for (const cell of frontier) {
-      for (const neighbour of getHexNeighbors(cell)) {
-        const key = neighbour.toString();
-        if (!visited.has(key)) {
-          visited.add(key);
-          next.push(neighbour);
-        }
-      }
-    }
-    result.push(next);
-    frontier = next;
-  }
-  return result;
-}
-function gridDistance(origin, destination, options) {
-  validateCellId(origin);
-  validateCellId(destination);
-  validateHomogeneousType(origin, destination);
-  validateSameResolution(origin, destination);
-  if (origin === destination) {
-    return 0;
-  }
-  const isDual = isDualCellId(origin);
-  const getNeighbors = isDual ? getHexNeighbors : getCellNeighbors;
-  const maxHops = options?.maxHops ?? 500;
-  const originKey = origin.toString();
-  const destKey = destination.toString();
-  const forwardDistances = /* @__PURE__ */ new Map([[originKey, 0]]);
-  const backwardDistances = /* @__PURE__ */ new Map([[destKey, 0]]);
-  let forwardFrontier = [origin];
-  let backwardFrontier = [destination];
-  let forwardLevel = 0;
-  let backwardLevel = 0;
-  while (forwardFrontier.length > 0 && backwardFrontier.length > 0) {
-    if (forwardLevel + backwardLevel >= maxHops) {
-      throw new RangeError(
-        `Grid distance between cell 0x${origin.toString(16)} and 0x${destination.toString(16)} exceeds maximum permitted search budget (${maxHops} hops)`
-      );
-    }
-    if (forwardFrontier.length <= backwardFrontier.length) {
-      forwardLevel++;
-      const nextFrontier = [];
-      for (const curr of forwardFrontier) {
-        const d = forwardDistances.get(curr.toString());
-        for (const nbr of getNeighbors(curr)) {
-          const key = nbr.toString();
-          if (backwardDistances.has(key)) {
-            return d + 1 + backwardDistances.get(key);
-          }
-          if (!forwardDistances.has(key)) {
-            forwardDistances.set(key, d + 1);
-            nextFrontier.push(nbr);
-          }
-        }
-      }
-      forwardFrontier = nextFrontier;
-    } else {
-      backwardLevel++;
-      const nextFrontier = [];
-      for (const curr of backwardFrontier) {
-        const d = backwardDistances.get(curr.toString());
-        for (const nbr of getNeighbors(curr)) {
-          const key = nbr.toString();
-          if (forwardDistances.has(key)) {
-            return forwardDistances.get(key) + 1 + d;
-          }
-          if (!backwardDistances.has(key)) {
-            backwardDistances.set(key, d + 1);
-            nextFrontier.push(nbr);
-          }
-        }
-      }
-      backwardFrontier = nextFrontier;
-    }
-  }
-  throw new RangeError(
-    `No grid path found between cell 0x${origin.toString(16)} and 0x${destination.toString(16)}`
-  );
-}
-function gridPath(origin, destination, options) {
-  validateCellId(origin);
-  validateCellId(destination);
-  validateHomogeneousType(origin, destination);
-  validateSameResolution(origin, destination);
-  if (origin === destination) {
-    return [origin];
-  }
-  const isDual = isDualCellId(origin);
-  const getNeighbors = isDual ? getHexNeighbors : getCellNeighbors;
-  const maxHops = options?.maxHops ?? 500;
-  const originKey = origin.toString();
-  const destKey = destination.toString();
-  const forwardParents = /* @__PURE__ */ new Map([[originKey, null]]);
-  const backwardParents = /* @__PURE__ */ new Map([[destKey, null]]);
-  let forwardFrontier = [origin];
-  let backwardFrontier = [destination];
-  let forwardLevel = 0;
-  let backwardLevel = 0;
-  let meetingNodeA = null;
-  let meetingNodeB = null;
-  searchLoop: while (forwardFrontier.length > 0 && backwardFrontier.length > 0) {
-    if (forwardLevel + backwardLevel >= maxHops) {
-      throw new RangeError(
-        `Grid path between cell 0x${origin.toString(16)} and 0x${destination.toString(16)} exceeds maximum permitted search budget (${maxHops} hops)`
-      );
-    }
-    if (forwardFrontier.length <= backwardFrontier.length) {
-      forwardLevel++;
-      const nextFrontier = [];
-      for (const curr of forwardFrontier) {
-        for (const nbr of getNeighbors(curr)) {
-          const key = nbr.toString();
-          if (backwardParents.has(key)) {
-            meetingNodeA = curr;
-            meetingNodeB = nbr;
-            break searchLoop;
-          }
-          if (!forwardParents.has(key)) {
-            forwardParents.set(key, curr);
-            nextFrontier.push(nbr);
-          }
-        }
-      }
-      forwardFrontier = nextFrontier;
-    } else {
-      backwardLevel++;
-      const nextFrontier = [];
-      for (const curr of backwardFrontier) {
-        for (const nbr of getNeighbors(curr)) {
-          const key = nbr.toString();
-          if (forwardParents.has(key)) {
-            meetingNodeA = nbr;
-            meetingNodeB = curr;
-            break searchLoop;
-          }
-          if (!backwardParents.has(key)) {
-            backwardParents.set(key, curr);
-            nextFrontier.push(nbr);
-          }
-        }
-      }
-      backwardFrontier = nextFrontier;
-    }
-  }
-  if (meetingNodeA === null || meetingNodeB === null) {
-    throw new RangeError(
-      `No grid path found between cell 0x${origin.toString(16)} and 0x${destination.toString(16)}`
-    );
-  }
-  const pathForward = [];
-  let currA = meetingNodeA;
-  while (currA !== null) {
-    pathForward.push(currA);
-    currA = forwardParents.get(currA.toString()) ?? null;
-  }
-  pathForward.reverse();
-  const pathBackward = [];
-  let currB = meetingNodeB;
-  while (currB !== null) {
-    pathBackward.push(currB);
-    currB = backwardParents.get(currB.toString()) ?? null;
-  }
-  return [...pathForward, ...pathBackward];
-}
-
 // src/routing.ts
 var TopologyRoutingProvider = class {
   constructor(topology) {
@@ -4193,6 +4861,42 @@ var TriHex = class {
     return bigInt64ArrayToCells(arr);
   }
   /**
+   * Partitions a set of TriHex cells into connected components over the discrete adjacency graph.
+   */
+  static connectedComponents(cells, options) {
+    return connectedComponents(cells, options);
+  }
+  /**
+   * Runs DBSCAN directly on the discrete TriHex adjacency graph using k-disk neighborhoods.
+   */
+  static latticeDBSCAN(points, options) {
+    return latticeDBSCAN(points, options);
+  }
+  /**
+   * Applies discrete kernel smoothing / KDE over the TriHex adjacency graph.
+   */
+  static smoothCellValues(values, options) {
+    return smoothCellValues(values, options);
+  }
+  /**
+   * Computes the spherical convex hull of a set of TriHex cells as a GeoJSON Polygon.
+   */
+  static cellsToConvexHull(cells, options) {
+    return cellsToConvexHull(cells, options);
+  }
+  /**
+   * Resamples a geographic raster onto TriHex cells at the target resolution.
+   */
+  static rasterToCells(raster, resolution, options) {
+    return rasterToCells(raster, resolution, options);
+  }
+  /**
+   * Computes summary zonal statistics over the union of the provided TriHex cells.
+   */
+  static zonalStats(cells, raster, options) {
+    return zonalStats(cells, raster, options);
+  }
+  /**
    * Creates an instance of the Multi-Tier Mobility Dispatch Engine
    */
   static createDispatchEngine(options) {
@@ -4243,10 +4947,12 @@ export {
   cellsToBBox,
   cellsToBigInt64Array,
   cellsToCentroid,
+  cellsToConvexHull,
   cellsToGeoJSON,
   cellsToMultiPolygon,
   cellsToMultiPolygonFeature,
   compactCells,
+  connectedComponents,
   createHighwayTopology,
   createRiverBarrierTopology,
   crossProduct,
@@ -4300,6 +5006,7 @@ export {
   isValidCell,
   latLngToCell,
   latLngToDualCell,
+  latticeDBSCAN,
   lineStringToCells,
   mortonToCorners,
   normalize,
@@ -4311,8 +5018,10 @@ export {
   polygonToCompactedCells,
   primalToDualCells,
   projectToFace,
+  rasterToCells,
   setTopologyCluster,
   slerp,
+  smoothCellValues,
   sphericalExcess,
   sphericalPolygonArea,
   stringToCell,
@@ -4327,5 +5036,6 @@ export {
   validateResolution,
   validateSameResolution,
   vector3DToGeo,
-  withTopologyCluster
+  withTopologyCluster,
+  zonalStats
 };

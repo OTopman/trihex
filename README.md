@@ -286,6 +286,47 @@ const roundTrip = bigInt64ArrayToCells(buffer);
 - `cellToBBox` and `cellsToBBox` account for **great-circle edge curvature** (high-latitude edges bulge poleward beyond their vertices), **antimeridian crossings** (`minLng > maxLng`), and **pole containment** (longitude extends to `[-180, 180]`).
 - `cellsToCentroid` averages 3D unit-sphere vectors weighted by `cellArea` by default (avoiding naive lat/lng averaging distortion) and throws `RangeError` if the resultant vector cancels out.
 
+## Spatial Analytics & Graph Algorithms
+
+Zero-dependency analytics operating directly on the primal triangular and dual Voronoi lattices:
+
+```ts
+import {
+  cellsToConvexHull,
+  connectedComponents,
+  latticeDBSCAN,
+  rasterToCells,
+  smoothCellValues,
+  zonalStats,
+} from 'trihex';
+
+// Connected components (O(N·degree) union-find)
+const groups = connectedComponents(cells);
+
+// Lattice DBSCAN without O(N²) pairwise distance matrices
+const { clusters, noise } = latticeDBSCAN(
+  cells.map((cell) => ({ cell, weight: 1 })),
+  { k: 1, minPts: 3 }
+);
+
+// Mass-conserving kernel smoothing (gaussian | uniform | idw)
+const smoothed = smoothCellValues(valuesMap, { k: 2, kernel: 'gaussian', normalize: true });
+
+// Spherical convex hull (GeoJSON Polygon, sub-hemispherical sets)
+const hull = cellsToConvexHull(cells);
+
+// Raster resampling & zonal stats against any RasterSource
+const gridded = rasterToCells(raster, 8, { agg: 'mean' });
+const stats = zonalStats(cells, raster);
+```
+
+For GeoTIFF / Cloud Optimized GeoTIFF (COG) inputs, install the optional peer dependency `geotiff` (`^2.0.0`) and import from `trihex/raster`:
+
+```ts
+import { fromCOG, fromGeoTIFF } from 'trihex/raster';
+const raster = await fromCOG('https://example.com/dem.tif', { bbox: [3.0, 6.4, 3.6, 6.8] });
+```
+
 ## Conformance Vectors
 
 `conformance/` contains deterministic, sha256-verified golden test vectors (`latLngToCell`, geometry, hierarchy, neighbors, Voronoi duals, grid distance, area, and perimeter) used as the normative reference for SQL ports, GPU shaders, and future language implementations. See [conformance/README.md](conformance/README.md).

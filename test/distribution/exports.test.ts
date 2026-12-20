@@ -110,16 +110,29 @@ describe('Distribution integrity (dist/)', () => {
     );
   });
 
-  it('only imports relative paths or node: builtins (zero runtime dependencies)', () => {
+  it('only imports relative paths or node: builtins (optional peers allowed only in their entry point)', () => {
+    const allowedOptionalPeers: { prefix: string; spec: string }[] = [
+      { prefix: 'dist/raster/', spec: 'geotiff' },
+      { prefix: 'dist/esm/raster/', spec: 'geotiff' },
+    ];
     const offenders: string[] = [];
     for (const file of listJsFiles(DIST)) {
+      const rel = path.relative(ROOT, file).split(path.sep).join('/');
       for (const spec of importSpecifiers(file)) {
-        if (!spec.startsWith('.') && !spec.startsWith('node:')) {
-          offenders.push(`${path.relative(ROOT, file)} → "${spec}"`);
+        if (spec.startsWith('.') || spec.startsWith('node:')) continue;
+        const allowed = allowedOptionalPeers.some(
+          (rule) => rel.startsWith(rule.prefix) && spec === rule.spec
+        );
+        if (!allowed) {
+          offenders.push(`${rel} → "${spec}"`);
         }
       }
     }
-    assert.deepStrictEqual(offenders, [], `Non-relative imports found:\n${offenders.join('\n')}`);
+    assert.deepStrictEqual(
+      offenders,
+      [],
+      `Disallowed external imports found:\n${offenders.join('\n')}`
+    );
   });
 
   it('declares no runtime dependencies', () => {

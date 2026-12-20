@@ -13,6 +13,7 @@
 const ENTRY_POINTS = [
   { name: 'index', src: 'src/index.ts', subpath: '.' },
   { name: 'dispatch', src: 'src/dispatch.ts', subpath: './dispatch' },
+  { name: 'raster/index', src: 'src/raster/index.ts', subpath: './raster' },
 ];
 
 module.exports = { ENTRY_POINTS };

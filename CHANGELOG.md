@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Spatial Analytics & Graph Algorithms (Track 2)**:
+  - `connectedComponents` (union-find with path compression + rank, deterministic sorting by ID or size).
+  - `latticeDBSCAN` (k-disk neighborhood clustering with per-cell weight aggregation, no $O(N^2)$ distance matrix).
+  - `smoothCellValues` (`gaussian`, `uniform`, and `idw` kernels with mass-conserving normalization, including around degree-5 pentagons, and optional meter-scaled sigma).
+  - `cellsToConvexHull` (gnomonic tangent-plane projection + 2D monotone chain returning CCW RFC 7946 `Polygon` for sub-hemispherical sets).
+  - `rasterToCells` and `zonalStats` against a dependency-free synchronous `RasterSource` interface (pixel-to-cell aggregation + cell-center fallback + `maxPixels` DoS guard).
+  - Optional-peer `trihex/raster` entry point (`fromGeoTIFF`, `fromCOG`) using optional peer dependency `geotiff` (`^2.0.0`); core `dependencies` remains empty (`{}`).
 - **Database & SQL Ecosystem (Track 1)**:
   - **PostgreSQL (`sql/postgres/`)**: pure SQL Layer A (accessors, validation, parent, dense `int8range` bounds, hex strings), PL/pgSQL Layer B (`latLngToCell`, `cellToLatLng`, `cellToBoundary`, `getCellNeighbors`, `cellDisk`, `cellArea`, `cellPerimeter` with constants generated from `src/constants.ts`), optional PostGIS wrappers (`trihex_postgis.sql`), extension files (`trihex.control`, `trihex--1.0.0.sql`), `docker-compose.postgres.yml`, and live conformance tests (`npm run test:integration:postgres`).
   - **BigQuery & Snowflake (`sql/cloud/`)**: build-time IIFE JS UDF bundle (`trihex.udf.js`) with hex-string wrappers, BigQuery & Snowflake DDL scripts, and sandboxed V8 VM conformance test.
@@ -37,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CI Tooling Version Mismatch**: Updated `.github/workflows/ci.yml` and `.github/workflows/release.yml` to run tooling on Node 22/24 while keeping runtime compatibility verified on Node 18/20.
 
 ### Changed
+- Optimized `getHexNeighbors` in `src/hex-dual.ts` with a fast path that skips spherical circumcenter computation and cyclic boundary ordering, preserving identical neighbor IDs and order.
 - `dist/` is now listed in `.gitignore` and built in CI and at release instead of being committed.
 - Extracted shared internal spherical-geometry helpers from `src/spatial-union.ts` into `src/spherical.ts` (not publicly re-exported).
 
