@@ -1,0 +1,49 @@
+{
+  "name": "@trihex/tiles",
+  "version": "0.1.0",
+  "description": "Dynamic Mapbox Vector Tile (MVT) server and static GeoJSONL/PMTiles exporter for TriHex grids",
+  "main": "dist/index.js",
+  "module": "dist/esm/index.js",
+  "types": "dist/index.d.ts",
+  "bin": {
+    "trihex-tiles": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "node scripts/build.cjs",
+    "test": "vitest run"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "keywords": [
+    "trihex",
+    "mvt",
+    "vector-tiles",
+    "pmtiles",
+    "dggs",
+    "maplibre"
+  ],
+  "author": "Temitope Okunlola",
+  "license": "MIT",
+  "dependencies": {
+    "geojson-vt": "^4.0.2",
+    "vt-pbf": "^3.1.3"
+  },
+  "peerDependencies": {
+    "trihex": "^1.0.0"
+  },
+  "devDependencies": {
+    "@types/geojson": "^7946.0.14",
+    "@types/geojson-vt": "^3.2.5"
+  }
+}
