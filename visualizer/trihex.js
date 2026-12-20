@@ -3127,6 +3127,107 @@ function zonalStats(cells, raster, options = {}) {
   };
 }
 
+// src/corridor.ts
+function encodeCoord(c, resolution, mode) {
+  if (mode === "hexDual") {
+    return latLngToDualCell(c.lat, c.lng, resolution);
+  }
+  const vec = geoToVector3D(c.lat, c.lng);
+  const proj = projectToFace(vec);
+  const { morton } = barycentricToMorton(proj.u, proj.v, resolution);
+  return packTriHexId(proj.face, resolution, morton);
+}
+function routeCorridor(route, resolution, options) {
+  if (!Array.isArray(route) || route.length < 2) {
+    throw new RangeError("routeCorridor requires at least 2 route waypoints");
+  }
+  validateResolution(resolution);
+  const etas = options.etaTimestamps;
+  if (!Array.isArray(etas) || etas.length !== route.length) {
+    throw new RangeError(
+      `etaTimestamps length (${etas?.length ?? 0}) must match route length (${route.length})`
+    );
+  }
+  for (let i = 0; i < route.length; i++) {
+    validateCoordinates(route[i].lat, route[i].lng);
+    if (typeof etas[i] !== "number" || !Number.isFinite(etas[i])) {
+      throw new RangeError(`etaTimestamps[${i}] must be a finite number. Received ${etas[i]}`);
+    }
+    if (i > 0 && etas[i] < etas[i - 1]) {
+      throw new RangeError("etaTimestamps must be monotonically non-decreasing");
+    }
+  }
+  const mode = options.mode ?? "triangle";
+  const bufferK = options.bufferK ?? 1;
+  const maxRadius = mode === "hexDual" ? MAX_HEX_RING_RADIUS : MAX_CELL_RING_RADIUS;
+  validateRadius(bufferK, maxRadius);
+  const slackMs = options.timeSlackMs ?? 6e4;
+  if (typeof slackMs !== "number" || !Number.isFinite(slackMs) || slackMs < 0) {
+    throw new RangeError(`timeSlackMs must be a finite non-negative number. Received ${slackMs}`);
+  }
+  const cellRadius = getResolutionCellRadius(resolution);
+  const stepMeters = Math.max(2, cellRadius * 0.4);
+  const windows = /* @__PURE__ */ new Map();
+  const record = (cell, t, hopOffset) => {
+    const tMin = t - slackMs;
+    const tMax = t + slackMs;
+    const existing = windows.get(cell);
+    if (!existing) {
+      windows.set(cell, { cell, tMin, tMax, hopOffset });
+    } else {
+      windows.set(cell, {
+        cell,
+        tMin: Math.min(existing.tMin, tMin),
+        tMax: Math.max(existing.tMax, tMax),
+        hopOffset: Math.min(existing.hopOffset, hopOffset)
+      });
+    }
+  };
+  for (let i = 0; i < route.length - 1; i++) {
+    const a = route[i];
+    const b = route[i + 1];
+    const tA = etas[i];
+    const tB = etas[i + 1];
+    const dist = geodesicDistance(a, b);
+    const steps = Math.max(1, Math.min(2e3, Math.ceil(dist / stepMeters)));
+    const vA = geoToVector3D(a.lat, a.lng);
+    const vB = geoToVector3D(b.lat, b.lng);
+    for (let s = 0; s <= steps; s++) {
+      const frac = s / steps;
+      const coord = s === 0 ? a : s === steps ? b : vector3DToGeo(slerp(vA, vB, frac));
+      const t = tA + (tB - tA) * frac;
+      const centerCell = encodeCoord(coord, resolution, mode);
+      if (bufferK === 0) {
+        record(centerCell, t, 0);
+      } else {
+        const shells = mode === "hexDual" ? hexRingDistances(centerCell, bufferK) : cellDiskDistances(centerCell, bufferK);
+        for (let hop = 0; hop < shells.length; hop++) {
+          for (const nb of shells[hop]) {
+            record(nb, t, hop);
+          }
+        }
+      }
+    }
+  }
+  return { resolution, mode, windows };
+}
+function checkCorridorStatus(corridor, cell, t) {
+  const win = corridor.windows.get(cell);
+  if (!win) {
+    return "OFF_ROUTE";
+  }
+  if (t < win.tMin) {
+    return "EARLY";
+  }
+  if (t > win.tMax) {
+    return "LATE";
+  }
+  return "ON_ROUTE";
+}
+function isInCorridor(corridor, cell, t) {
+  return checkCorridorStatus(corridor, cell, t) === "ON_ROUTE";
+}
+
 // src/directed-edge.ts
 function isDirectedEdge(id) {
   if (typeof id !== "bigint") return false;
@@ -4013,6 +4114,445 @@ function cellsToGeoJSON(ids, mode = "triangle") {
   };
 }
 
+// src/spacetime.ts
+var GRANULARITY_MS = {
+  "1s": 1000n,
+  "10s": 10000n,
+  "30s": 30000n,
+  "1m": 60000n,
+  "5m": 300000n,
+  "15m": 900000n,
+  "1h": 3600000n,
+  "1d": 86400000n
+};
+var SPACETIME_BIT_LAYOUT = {
+  TAG_MASK: 0x3n << 61n,
+  TAG_VALUE: 0x3n << 61n,
+  FACE_SHIFT: 56n,
+  FACE_MASK: 0x1fn,
+  RES_SHIFT: 52n,
+  RES_MASK: 0x0fn,
+  MORTON_SHIFT: 30n,
+  MORTON_MASK: (1n << 22n) - 1n,
+  BUCKET_MASK: (1n << 30n) - 1n,
+  MAX_PACKED_RESOLUTION: 11,
+  MAX_PACKED_BUCKET: (1n << 30n) - 1n
+};
+var INT128_HEX_RE = /^(0x)?[0-9a-fA-F]{1,32}$/;
+var UINT64_MASK = (1n << 64n) - 1n;
+function resolveGranularityMs(granularity) {
+  const ms = GRANULARITY_MS[granularity];
+  if (ms === void 0) {
+    throw new TypeError(`Unsupported time granularity "${String(granularity)}"`);
+  }
+  return ms;
+}
+function toTimestampMs(ts) {
+  const ms = ts instanceof Date ? ts.getTime() : ts;
+  if (typeof ms !== "number" || !Number.isFinite(ms)) {
+    throw new TypeError(
+      `Timestamp must be a finite number (Unix ms) or Date. Received ${String(ts)}`
+    );
+  }
+  return BigInt(Math.floor(ms));
+}
+function timeBucket(ts, granularity, epochOffsetMs = 0) {
+  const stepMs = resolveGranularityMs(granularity);
+  const rawMs = toTimestampMs(ts);
+  if (!Number.isFinite(epochOffsetMs) || epochOffsetMs < 0) {
+    throw new RangeError(
+      `epochOffsetMs must be a finite non-negative number. Received ${epochOffsetMs}`
+    );
+  }
+  const adjusted = rawMs - BigInt(Math.floor(epochOffsetMs));
+  if (adjusted < 0n) {
+    throw new RangeError(`Timestamp ${rawMs} ms precedes epochOffsetMs ${epochOffsetMs} ms`);
+  }
+  return adjusted / stepMs;
+}
+function bucketStartMs(bucket, granularity, epochOffsetMs = 0) {
+  if (typeof bucket !== "bigint" || bucket < 0n) {
+    throw new RangeError(`Bucket must be a non-negative bigint. Received ${String(bucket)}`);
+  }
+  const stepMs = resolveGranularityMs(granularity);
+  return Number(bucket * stepMs + BigInt(Math.floor(epochOffsetMs)));
+}
+function isPackedSpaceTimeKey(id) {
+  return typeof id === "bigint" && id >= 0n && (id & 1n << 63n) === 0n && (id & SPACETIME_BIT_LAYOUT.TAG_MASK) === SPACETIME_BIT_LAYOUT.TAG_VALUE;
+}
+function toSpaceTimeKey(cell, ts, granularity, scheme = "composite", options = {}) {
+  validateCellId(cell);
+  const bucket = timeBucket(ts, granularity, options.epochOffsetMs ?? 0);
+  if (scheme === "composite") {
+    return { cell, bucket };
+  }
+  if (scheme === "int128") {
+    if (bucket > UINT64_MASK) {
+      throw new RangeError(`Time bucket ${bucket} exceeds 64-bit unsigned range for int128 scheme`);
+    }
+    return cell << 64n | bucket;
+  }
+  if (scheme === "packed64") {
+    if (isDualCellId(cell)) {
+      throw new TypeError("packed64 SpaceTimeKey supports primal triangle cells only (res <= 11)");
+    }
+    const { face, resolution, morton } = unpackTriHexId(cell);
+    if (resolution > SPACETIME_BIT_LAYOUT.MAX_PACKED_RESOLUTION) {
+      throw new RangeError(
+        `packed64 SpaceTimeKey requires resolution <= ${SPACETIME_BIT_LAYOUT.MAX_PACKED_RESOLUTION} (received ${resolution})`
+      );
+    }
+    if (bucket > SPACETIME_BIT_LAYOUT.MAX_PACKED_BUCKET) {
+      throw new RangeError(
+        `Time bucket ${bucket} exceeds 30-bit capacity (${SPACETIME_BIT_LAYOUT.MAX_PACKED_BUCKET}) for packed64 scheme; use a coarser granularity or epochOffsetMs`
+      );
+    }
+    return SPACETIME_BIT_LAYOUT.TAG_VALUE | BigInt(face) << SPACETIME_BIT_LAYOUT.FACE_SHIFT | BigInt(resolution) << SPACETIME_BIT_LAYOUT.RES_SHIFT | morton << SPACETIME_BIT_LAYOUT.MORTON_SHIFT | bucket;
+  }
+  throw new TypeError(`Unsupported SpaceTimeKey scheme "${String(scheme)}"`);
+}
+function fromSpaceTimeKey(key, scheme = "composite") {
+  if (scheme === "composite") {
+    if (!key || typeof key !== "object") {
+      throw new TypeError("Expected a CompositeSpaceTimeKey object { cell, bucket }");
+    }
+    validateCellId(key.cell);
+    if (typeof key.bucket !== "bigint" || key.bucket < 0n) {
+      throw new RangeError(`Invalid time bucket ${String(key.bucket)}`);
+    }
+    return { cell: key.cell, bucket: key.bucket };
+  }
+  if (typeof key !== "bigint" || key < 0n) {
+    throw new TypeError(`Expected a non-negative bigint for "${scheme}" SpaceTimeKey`);
+  }
+  if (scheme === "int128") {
+    const cell = key >> 64n;
+    const bucket = key & UINT64_MASK;
+    validateCellId(cell);
+    return { cell, bucket };
+  }
+  if (scheme === "packed64") {
+    if (!isPackedSpaceTimeKey(key)) {
+      throw new RangeError(
+        `Value 0x${key.toString(16)} is not a valid packed64 SpaceTimeKey (bits 61\u201362 must be 11, bit 63 must be 0)`
+      );
+    }
+    const face = Number(key >> SPACETIME_BIT_LAYOUT.FACE_SHIFT & SPACETIME_BIT_LAYOUT.FACE_MASK);
+    const resolution = Number(
+      key >> SPACETIME_BIT_LAYOUT.RES_SHIFT & SPACETIME_BIT_LAYOUT.RES_MASK
+    );
+    const morton = key >> SPACETIME_BIT_LAYOUT.MORTON_SHIFT & SPACETIME_BIT_LAYOUT.MORTON_MASK;
+    const bucket = key & SPACETIME_BIT_LAYOUT.BUCKET_MASK;
+    if (face >= 20) {
+      throw new RangeError(`packed64 SpaceTimeKey has invalid face ${face} (must be 0..19)`);
+    }
+    if (resolution > SPACETIME_BIT_LAYOUT.MAX_PACKED_RESOLUTION) {
+      throw new RangeError(
+        `packed64 SpaceTimeKey has invalid resolution ${resolution} (must be 0..${SPACETIME_BIT_LAYOUT.MAX_PACKED_RESOLUTION})`
+      );
+    }
+    const cell = BigInt(face) << 58n | BigInt(resolution) << 54n | morton;
+    validateCellId(cell);
+    return { cell, bucket };
+  }
+  throw new TypeError(`Unsupported SpaceTimeKey scheme "${String(scheme)}"`);
+}
+function spaceTimeKeyToHex(key128) {
+  fromSpaceTimeKey(key128, "int128");
+  return key128.toString(16).padStart(32, "0");
+}
+function hexToSpaceTimeKey(hexStr) {
+  if (typeof hexStr !== "string" || !INT128_HEX_RE.test(hexStr.trim())) {
+    throw new TypeError(`Invalid 128-bit SpaceTimeKey hex string: "${String(hexStr)}"`);
+  }
+  const clean = hexStr.trim();
+  const key = BigInt(clean.startsWith("0x") ? clean : `0x${clean}`);
+  fromSpaceTimeKey(key, "int128");
+  return key;
+}
+function spaceTimeRange(cell, targetResolution, tStart, tEnd, granularity, scheme = "composite", options = {}) {
+  validateCellId(cell);
+  validateResolution(targetResolution);
+  const bucketStart = timeBucket(tStart, granularity, options.epochOffsetMs ?? 0);
+  const bucketEnd = timeBucket(tEnd, granularity, options.epochOffsetMs ?? 0);
+  if (bucketEnd < bucketStart) {
+    throw new RangeError(`tEnd bucket (${bucketEnd}) must be >= tStart bucket (${bucketStart})`);
+  }
+  if (scheme === "composite") {
+    const cellRange = cellToChildrenRange(cell, targetResolution);
+    return { scheme: "composite", cellRange, bucketStart, bucketEnd };
+  }
+  const start = toSpaceTimeKey(cell, tStart, granularity, scheme, options);
+  const end = toSpaceTimeKey(cell, tEnd, granularity, scheme, options);
+  return { scheme, start, end };
+}
+function formatSpaceTimeRedisKey(cityId, cellId, bucket, shardResolution = DEFAULT_SHARD_RESOLUTION) {
+  validateCellId(cellId);
+  if (typeof bucket !== "bigint" || bucket < 0n) {
+    throw new RangeError(`Bucket must be a non-negative bigint. Received ${String(bucket)}`);
+  }
+  const shard = getSpatialShard(cellId, shardResolution);
+  return `{${cityId}:${shard}}:st:${cellToString(cellId)}:${bucket.toString(10)}`;
+}
+
+// src/trajectory.ts
+var MAGIC = 84;
+var VERSION = 1;
+var FLAG_DUAL = 1;
+var BitWriter = class {
+  bytes = [];
+  current = 0;
+  bitCount = 0;
+  writeBits(value, bits) {
+    for (let i = bits - 1; i >= 0; i--) {
+      this.current = this.current << 1 | value >>> i & 1;
+      this.bitCount++;
+      if (this.bitCount === 8) {
+        this.bytes.push(this.current);
+        this.current = 0;
+        this.bitCount = 0;
+      }
+    }
+  }
+  writeUint64(value) {
+    this.writeBits(Number(value >> 32n & 0xffffffffn), 32);
+    this.writeBits(Number(value & 0xffffffffn), 32);
+  }
+  finish() {
+    if (this.bitCount > 0) {
+      this.bytes.push(this.current << 8 - this.bitCount);
+    }
+    return Uint8Array.from(this.bytes);
+  }
+};
+var BitReader = class {
+  constructor(data, startOffset) {
+    this.data = data;
+    this.bytePos = startOffset;
+  }
+  data;
+  bytePos = 0;
+  bitPos = 0;
+  readBits(bits) {
+    let val = 0;
+    for (let i = 0; i < bits; i++) {
+      if (this.bytePos >= this.data.length) {
+        throw new RangeError("Unexpected end of trajectory bitstream");
+      }
+      const bit = this.data[this.bytePos] >>> 7 - this.bitPos & 1;
+      val = val << 1 | bit;
+      this.bitPos++;
+      if (this.bitPos === 8) {
+        this.bitPos = 0;
+        this.bytePos++;
+      }
+    }
+    return val >>> 0;
+  }
+  readUint64() {
+    const hi = BigInt(this.readBits(32));
+    const lo = BigInt(this.readBits(32));
+    return hi << 32n | lo;
+  }
+  alignedOffset() {
+    return this.bitPos === 0 ? this.bytePos : this.bytePos + 1;
+  }
+};
+function writeVarint(out, value) {
+  if (value < 0n) {
+    throw new RangeError(`Expected non-negative varint value, received ${value}`);
+  }
+  let v = value;
+  while (v >= 0x80n) {
+    out.push(Number(v & 0x7fn | 0x80n));
+    v >>= 7n;
+  }
+  out.push(Number(v));
+}
+function writeZigZagVarint(out, value) {
+  const zz = value >= 0n ? value << 1n : (-value << 1n) - 1n;
+  writeVarint(out, zz);
+}
+function readVarint(buf, state) {
+  let result = 0n;
+  let shift = 0n;
+  while (true) {
+    if (state.pos >= buf.length) {
+      throw new RangeError("Unexpected end of trajectory varint stream");
+    }
+    const byte = buf[state.pos++];
+    result |= BigInt(byte & 127) << shift;
+    if ((byte & 128) === 0) {
+      return result;
+    }
+    shift += 7n;
+  }
+}
+function readZigZagVarint(buf, state) {
+  const zz = readVarint(buf, state);
+  return (zz & 1n) === 0n ? zz >> 1n : -((zz >> 1n) + 1n);
+}
+function encodePoint2(lat, lng, resolution, mode) {
+  if (mode === "hexDual") {
+    return latLngToDualCell(lat, lng, resolution);
+  }
+  const vec = geoToVector3D(lat, lng);
+  const proj = projectToFace(vec);
+  const { morton } = barycentricToMorton(proj.u, proj.v, resolution);
+  return packTriHexId(proj.face, resolution, morton);
+}
+function pointsToRuns(points, resolution, mode, interpolate) {
+  const runs = [];
+  const pushCell = (cell, t) => {
+    const last = runs[runs.length - 1];
+    if (last && last.cell === cell) {
+      if (t > last.tExit) last.tExit = t;
+      if (t < last.tEnter) last.tEnter = t;
+    } else {
+      runs.push({ cell, tEnter: t, tExit: t });
+    }
+  };
+  const cellRadius = getResolutionCellRadius(resolution);
+  const stepMeters = Math.max(2, cellRadius * 0.4);
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    validateCoordinates(p.lat, p.lng);
+    if (typeof p.t !== "number" || !Number.isFinite(p.t) || p.t < 0) {
+      throw new RangeError(`Trajectory timestamp must be finite and non-negative. Received ${p.t}`);
+    }
+    if (interpolate && i > 0) {
+      const prev = points[i - 1];
+      const dist = geodesicDistance({ lat: prev.lat, lng: prev.lng }, { lat: p.lat, lng: p.lng });
+      const steps = Math.min(2e3, Math.floor(dist / stepMeters));
+      if (steps > 1) {
+        const v0 = geoToVector3D(prev.lat, prev.lng);
+        const v1 = geoToVector3D(p.lat, p.lng);
+        for (let s = 1; s < steps; s++) {
+          const frac = s / steps;
+          const v = slerp(v0, v1, frac);
+          const len = Math.hypot(v[0], v[1], v[2]);
+          const lat = Math.asin(Math.max(-1, Math.min(1, v[2] / len))) * (180 / Math.PI);
+          const lng = Math.atan2(v[1] / len, v[0] / len) * (180 / Math.PI);
+          const tInterp = Math.round(prev.t + (p.t - prev.t) * frac);
+          pushCell(encodePoint2(lat, lng, resolution, mode), tInterp);
+        }
+      }
+    }
+    pushCell(encodePoint2(p.lat, p.lng, resolution, mode), Math.round(p.t));
+  }
+  return runs;
+}
+function compressRuns(runs) {
+  if (!Array.isArray(runs) || runs.length === 0) {
+    throw new RangeError("compressRuns requires a non-empty array of TrajectoryRun values");
+  }
+  const first = runs[0];
+  validateCellId(first.cell);
+  const isDual = isDualCellId(first.cell);
+  const res = Number(first.cell >> 54n & 0x0fn);
+  const symbolBits = isDual ? 3 : 2;
+  const escapeSymbol = isDual ? 6 : 3;
+  const header = [MAGIC, VERSION, isDual ? FLAG_DUAL : 0, res];
+  const cellBytes = new Uint8Array(8);
+  new DataView(cellBytes.buffer).setBigUint64(0, first.cell, false);
+  header.push(...cellBytes);
+  writeVarint(header, BigInt(Math.round(first.tEnter)));
+  writeVarint(header, BigInt(runs.length));
+  const bitWriter = new BitWriter();
+  const timeBytes = [];
+  writeVarint(timeBytes, BigInt(Math.round(first.tExit - first.tEnter)));
+  for (let i = 1; i < runs.length; i++) {
+    const prev = runs[i - 1];
+    const curr = runs[i];
+    validateCellId(curr.cell);
+    const nbs = isDual ? getHexNeighbors(prev.cell) : getCellNeighbors(prev.cell);
+    const edgeIdx = nbs.indexOf(curr.cell);
+    if (edgeIdx >= 0 && edgeIdx < escapeSymbol) {
+      bitWriter.writeBits(edgeIdx, symbolBits);
+    } else {
+      bitWriter.writeBits(escapeSymbol, symbolBits);
+      bitWriter.writeUint64(curr.cell);
+    }
+    const gap = BigInt(Math.round(curr.tEnter - prev.tExit));
+    const dwell = BigInt(Math.round(curr.tExit - curr.tEnter));
+    writeZigZagVarint(timeBytes, gap);
+    writeVarint(timeBytes, dwell);
+  }
+  const streamBytes = bitWriter.finish();
+  const out = new Uint8Array(header.length + streamBytes.length + timeBytes.length);
+  out.set(header, 0);
+  out.set(streamBytes, header.length);
+  out.set(timeBytes, header.length + streamBytes.length);
+  return out;
+}
+function encodeTrajectory(points, resolution, options = {}) {
+  if (!Array.isArray(points) || points.length === 0) {
+    throw new RangeError("encodeTrajectory requires a non-empty array of TrajectoryPoint values");
+  }
+  validateResolution(resolution);
+  const mode = options.mode ?? "triangle";
+  const interpolate = options.interpolate ?? true;
+  const runs = pointsToRuns(points, resolution, mode, interpolate);
+  return compressRuns(runs);
+}
+function decodeTrajectory(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 14) {
+    throw new RangeError("Invalid trajectory buffer: too short");
+  }
+  if (bytes[0] !== MAGIC) {
+    throw new Error(`Invalid trajectory magic byte: 0x${bytes[0].toString(16)} (expected 0x54)`);
+  }
+  if (bytes[1] !== VERSION) {
+    throw new Error(`Unsupported trajectory format version: ${bytes[1]} (expected ${VERSION})`);
+  }
+  const isDual = (bytes[2] & FLAG_DUAL) !== 0;
+  const symbolBits = isDual ? 3 : 2;
+  const escapeSymbol = isDual ? 6 : 3;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const startCell = view.getBigUint64(4, false);
+  validateCellId(startCell);
+  const state = { pos: 12 };
+  const t0 = Number(readVarint(bytes, state));
+  const runCount = Number(readVarint(bytes, state));
+  if (runCount <= 0) {
+    throw new RangeError(`Invalid trajectory runCount: ${runCount}`);
+  }
+  const reader = new BitReader(bytes, state.pos);
+  const cells = [startCell];
+  for (let i = 1; i < runCount; i++) {
+    const sym = reader.readBits(symbolBits);
+    if (sym === escapeSymbol) {
+      const jump = reader.readUint64();
+      validateCellId(jump);
+      cells.push(jump);
+    } else {
+      const nbs = isDual ? getHexNeighbors(cells[i - 1]) : getCellNeighbors(cells[i - 1]);
+      if (sym >= nbs.length) {
+        throw new RangeError(
+          `Invalid neighbor chain index ${sym} for cell 0x${cells[i - 1].toString(16)}`
+        );
+      }
+      cells.push(nbs[sym]);
+    }
+  }
+  const timeState = { pos: reader.alignedOffset() };
+  const dwell0 = Number(readVarint(bytes, timeState));
+  const runs = [{ cell: cells[0], tEnter: t0, tExit: t0 + dwell0 }];
+  for (let i = 1; i < runCount; i++) {
+    const gap = Number(readZigZagVarint(bytes, timeState));
+    const dwell = Number(readVarint(bytes, timeState));
+    const tEnter = runs[i - 1].tExit + gap;
+    runs.push({ cell: cells[i], tEnter, tExit: tEnter + dwell });
+  }
+  return runs;
+}
+function routeToGeoPoints(route, timestampsMs) {
+  if (route.length !== timestampsMs.length) {
+    throw new RangeError("route and timestampsMs must have the same length");
+  }
+  return route.map((c, i) => ({ lat: c.lat, lng: c.lng, t: timestampsMs[i] }));
+}
+
 // src/routing.ts
 var TopologyRoutingProvider = class {
   constructor(topology) {
@@ -4897,6 +5437,110 @@ var TriHex = class {
     return zonalStats(cells, raster, options);
   }
   /**
+   * Computes the Unix epoch bucket index for a timestamp and granularity.
+   */
+  static timeBucket(ts, granularity, epochOffsetMs) {
+    return timeBucket(ts, granularity, epochOffsetMs);
+  }
+  /**
+   * Converts a bucket index back to its inclusive start Unix timestamp in milliseconds.
+   */
+  static bucketStartMs(bucket, granularity, epochOffsetMs) {
+    return bucketStartMs(bucket, granularity, epochOffsetMs);
+  }
+  /**
+   * Returns true if `id` is a tagged 63-bit `packed64` SpaceTimeKey (bit 62 = 1, bit 63 = 0).
+   */
+  static isPackedSpaceTimeKey(id) {
+    return isPackedSpaceTimeKey(id);
+  }
+  static toSpaceTimeKey(cell, ts, granularity, scheme = "composite", options) {
+    if (scheme === "composite") {
+      return toSpaceTimeKey(cell, ts, granularity, "composite", options);
+    }
+    return toSpaceTimeKey(cell, ts, granularity, scheme, options);
+  }
+  /**
+   * Decodes a space-time key back into its validated `{ cell, bucket }` components.
+   */
+  static fromSpaceTimeKey(key, scheme) {
+    return fromSpaceTimeKey(key, scheme);
+  }
+  /**
+   * Serializes a 128-bit `int128` SpaceTimeKey to a canonical 32-character lowercase hex string.
+   */
+  static spaceTimeKeyToHex(key128) {
+    return spaceTimeKeyToHex(key128);
+  }
+  /**
+   * Parses a 32-character hex string into a validated 128-bit `int128` SpaceTimeKey.
+   */
+  static hexToSpaceTimeKey(hexStr) {
+    return hexToSpaceTimeKey(hexStr);
+  }
+  static spaceTimeRange(cell, targetResolution, tStart, tEnd, granularity, scheme, options) {
+    if (scheme === "composite") {
+      return spaceTimeRange(
+        cell,
+        targetResolution,
+        tStart,
+        tEnd,
+        granularity,
+        "composite",
+        options
+      );
+    }
+    return spaceTimeRange(cell, targetResolution, tStart, tEnd, granularity, scheme, options);
+  }
+  /**
+   * Formats a Redis Cluster hash-tagged space-time key aligned with `src/dispatch.ts`.
+   */
+  static formatSpaceTimeRedisKey(cityId, cellId, bucket, shardResolution) {
+    return formatSpaceTimeRedisKey(cityId, cellId, bucket, shardResolution);
+  }
+  /**
+   * Encodes a timestamped GPS trajectory into a compact lossless binary buffer.
+   */
+  static encodeTrajectory(points, resolution, options) {
+    return encodeTrajectory(points, resolution, options);
+  }
+  /**
+   * Compresses pre-aggregated `TrajectoryRun[]` into a compact binary buffer.
+   */
+  static compressRuns(runs) {
+    return compressRuns(runs);
+  }
+  /**
+   * Decodes a binary trajectory buffer back into its exact `TrajectoryRun[]` sequence.
+   */
+  static decodeTrajectory(bytes) {
+    return decodeTrajectory(bytes);
+  }
+  /**
+   * Converts parallel `GeoCoord[]` and timestamp arrays into `TrajectoryPoint[]`.
+   */
+  static routeToGeoPoints(route, timestampsMs) {
+    return routeToGeoPoints(route, timestampsMs);
+  }
+  /**
+   * Builds a 4D spatio-temporal safety / ETA corridor around a planned route.
+   */
+  static routeCorridor(route, resolution, options) {
+    return routeCorridor(route, resolution, options);
+  }
+  /**
+   * Checks live `(cell, t)` status (`ON_ROUTE`, `OFF_ROUTE`, `EARLY`, `LATE`) against a corridor.
+   */
+  static checkCorridorStatus(corridor, cell, t) {
+    return checkCorridorStatus(corridor, cell, t);
+  }
+  /**
+   * Returns `true` if `(cell, t)` falls within both spatial and temporal bounds of a corridor.
+   */
+  static isInCorridor(corridor, cell, t) {
+    return isInCorridor(corridor, cell, t);
+  }
+  /**
    * Creates an instance of the Multi-Tier Mobility Dispatch Engine
    */
   static createDispatchEngine(options) {
@@ -4922,6 +5566,7 @@ export {
   MAX_HEX_RING_RADIUS,
   MIGRATE_DRIVER_LUA,
   REMOVE_DRIVER_LUA,
+  SPACETIME_BIT_LAYOUT,
   SimulatedRoadRoutingProvider,
   TopologyPartitionRegistry,
   TopologyRoutingProvider,
@@ -4932,6 +5577,7 @@ export {
   bboxToCells,
   bigInt64ArrayToCells,
   bigIntReplacer,
+  bucketStartMs,
   cellArea,
   cellDisk,
   cellDiskDistances,
@@ -4951,20 +5597,26 @@ export {
   cellsToGeoJSON,
   cellsToMultiPolygon,
   cellsToMultiPolygonFeature,
+  checkCorridorStatus,
   compactCells,
+  compressRuns,
   connectedComponents,
   createHighwayTopology,
   createRiverBarrierTopology,
   crossProduct,
+  decodeTrajectory,
   index_default as default,
   defaultTopologyRegistry,
   dotProduct,
   dualToPrimalCells,
   effectiveDistance,
+  encodeTrajectory,
   evaluateCandidateRecall,
   faceBarycentricToVector3D,
   formatCellKey,
   formatDriverKey,
+  formatSpaceTimeRedisKey,
+  fromSpaceTimeKey,
   geoToVector3D,
   geodesicDistance,
   getCanonicalVertex,
@@ -4997,9 +5649,12 @@ export {
   hexDualToGeoJSON,
   hexRing,
   hexRingDistances,
+  hexToSpaceTimeKey,
   inverseProjectFromFace,
   isDirectedEdge,
   isDualCellId,
+  isInCorridor,
+  isPackedSpaceTimeKey,
   isPentagon,
   isPrimalCellId,
   isSameCluster,
@@ -5019,12 +5674,18 @@ export {
   primalToDualCells,
   projectToFace,
   rasterToCells,
+  routeCorridor,
+  routeToGeoPoints,
   setTopologyCluster,
   slerp,
   smoothCellValues,
+  spaceTimeKeyToHex,
+  spaceTimeRange,
   sphericalExcess,
   sphericalPolygonArea,
   stringToCell,
+  timeBucket,
+  toSpaceTimeKey,
   uncompactCells,
   unpackDualCellId,
   unpackTriHexId,

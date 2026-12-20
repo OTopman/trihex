@@ -327,6 +327,10 @@ import { fromCOG, fromGeoTIFF } from 'trihex/raster';
 const raster = await fromCOG('https://example.com/dem.tif', { bbox: [3.0, 6.4, 3.6, 6.8] });
 ```
 
+## Space-Time (4D) Indexing
+
+`TriHexId` keeps all 63 usable bits purely spatial. Time is indexed separately across three schemes (`composite`, `int128`, and tagged `packed64` with bits 61–62 = `11` for res ≤ 11), plus lossless trajectory compression and live route corridors. See [docs/integrations/spacetime.md](docs/integrations/spacetime.md).
+
 ## Visualization & Vector Tiles
 
 Add-on workspace packages keep `trihex` at zero runtime dependencies:

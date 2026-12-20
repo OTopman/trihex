@@ -27,6 +27,14 @@ import {
 } from './bounds';
 import { compactCells, uncompactCells } from './compaction';
 import {
+  checkCorridorStatus,
+  CorridorStatus,
+  isInCorridor,
+  routeCorridor,
+  RouteCorridor,
+  RouteCorridorOptions,
+} from './corridor';
+import {
   getDirectedEdge,
   getDirectedEdgeBoundary,
   getDirectedEdgeDestination,
@@ -85,6 +93,23 @@ import {
 } from './rasterization';
 import { bigIntReplacer, cellToString, isValidCell, stringToCell } from './serialization';
 import {
+  bucketStartMs,
+  CompositeSpaceTimeKey,
+  CompositeSpaceTimeRange,
+  formatSpaceTimeRedisKey,
+  fromSpaceTimeKey,
+  hexToSpaceTimeKey,
+  IntSpaceTimeRange,
+  isPackedSpaceTimeKey,
+  SpaceTimeKeyOptions,
+  spaceTimeKeyToHex,
+  spaceTimeRange,
+  SpaceTimeScheme,
+  timeBucket,
+  TimeGranularity,
+  toSpaceTimeKey,
+} from './spacetime';
+import {
   cellArea,
   cellPerimeter,
   getResolutionAvgArea,
@@ -93,6 +118,15 @@ import {
   sphericalPolygonArea,
 } from './spatial-metrics';
 import { cellsToMultiPolygon, cellsToMultiPolygonFeature } from './spatial-union';
+import {
+  compressRuns,
+  decodeTrajectory,
+  encodeTrajectory,
+  EncodeTrajectoryOptions,
+  routeToGeoPoints,
+  TrajectoryPoint,
+  TrajectoryRun,
+} from './trajectory';
 import {
   barycentricToMorton,
   cellToBoundary,
@@ -833,6 +867,206 @@ export class TriHex {
   }
 
   /**
+   * Computes the Unix epoch bucket index for a timestamp and granularity.
+   */
+  public static timeBucket(
+    ts: number | Date,
+    granularity: TimeGranularity,
+    epochOffsetMs?: number
+  ): bigint {
+    return timeBucket(ts, granularity, epochOffsetMs);
+  }
+
+  /**
+   * Converts a bucket index back to its inclusive start Unix timestamp in milliseconds.
+   */
+  public static bucketStartMs(
+    bucket: bigint,
+    granularity: TimeGranularity,
+    epochOffsetMs?: number
+  ): number {
+    return bucketStartMs(bucket, granularity, epochOffsetMs);
+  }
+
+  /**
+   * Returns true if `id` is a tagged 63-bit `packed64` SpaceTimeKey (bit 62 = 1, bit 63 = 0).
+   */
+  public static isPackedSpaceTimeKey(id: unknown): id is bigint {
+    return isPackedSpaceTimeKey(id);
+  }
+
+  /**
+   * Encodes a spatial cell ID and timestamp into a space-time key (`composite`, `int128`, or `packed64`).
+   */
+  public static toSpaceTimeKey(
+    cell: TriHexId,
+    ts: number | Date,
+    granularity: TimeGranularity,
+    scheme?: 'composite',
+    options?: SpaceTimeKeyOptions
+  ): CompositeSpaceTimeKey;
+  public static toSpaceTimeKey(
+    cell: TriHexId,
+    ts: number | Date,
+    granularity: TimeGranularity,
+    scheme: 'int128' | 'packed64',
+    options?: SpaceTimeKeyOptions
+  ): bigint;
+  public static toSpaceTimeKey(
+    cell: TriHexId,
+    ts: number | Date,
+    granularity: TimeGranularity,
+    scheme: SpaceTimeScheme = 'composite',
+    options?: SpaceTimeKeyOptions
+  ): CompositeSpaceTimeKey | bigint {
+    if (scheme === 'composite') {
+      return toSpaceTimeKey(cell, ts, granularity, 'composite', options);
+    }
+    return toSpaceTimeKey(cell, ts, granularity, scheme, options);
+  }
+
+  /**
+   * Decodes a space-time key back into its validated `{ cell, bucket }` components.
+   */
+  public static fromSpaceTimeKey(
+    key: CompositeSpaceTimeKey | bigint,
+    scheme?: SpaceTimeScheme
+  ): CompositeSpaceTimeKey {
+    return fromSpaceTimeKey(key, scheme);
+  }
+
+  /**
+   * Serializes a 128-bit `int128` SpaceTimeKey to a canonical 32-character lowercase hex string.
+   */
+  public static spaceTimeKeyToHex(key128: bigint): string {
+    return spaceTimeKeyToHex(key128);
+  }
+
+  /**
+   * Parses a 32-character hex string into a validated 128-bit `int128` SpaceTimeKey.
+   */
+  public static hexToSpaceTimeKey(hexStr: string): bigint {
+    return hexToSpaceTimeKey(hexStr);
+  }
+
+  /**
+   * Computes space-time query bounds covering `[tStart, tEnd]` over a cell (or descendant range for `composite`).
+   */
+  public static spaceTimeRange(
+    cell: TriHexId,
+    targetResolution: number,
+    tStart: number | Date,
+    tEnd: number | Date,
+    granularity: TimeGranularity,
+    scheme: 'composite',
+    options?: SpaceTimeKeyOptions
+  ): CompositeSpaceTimeRange;
+  public static spaceTimeRange(
+    cell: TriHexId,
+    targetResolution: number,
+    tStart: number | Date,
+    tEnd: number | Date,
+    granularity: TimeGranularity,
+    scheme: 'int128' | 'packed64',
+    options?: SpaceTimeKeyOptions
+  ): IntSpaceTimeRange;
+  public static spaceTimeRange(
+    cell: TriHexId,
+    targetResolution: number,
+    tStart: number | Date,
+    tEnd: number | Date,
+    granularity: TimeGranularity,
+    scheme: SpaceTimeScheme,
+    options?: SpaceTimeKeyOptions
+  ): CompositeSpaceTimeRange | IntSpaceTimeRange {
+    if (scheme === 'composite') {
+      return spaceTimeRange(
+        cell,
+        targetResolution,
+        tStart,
+        tEnd,
+        granularity,
+        'composite',
+        options
+      );
+    }
+    return spaceTimeRange(cell, targetResolution, tStart, tEnd, granularity, scheme, options);
+  }
+
+  /**
+   * Formats a Redis Cluster hash-tagged space-time key aligned with `src/dispatch.ts`.
+   */
+  public static formatSpaceTimeRedisKey(
+    cityId: string,
+    cellId: TriHexId,
+    bucket: bigint,
+    shardResolution?: number
+  ): string {
+    return formatSpaceTimeRedisKey(cityId, cellId, bucket, shardResolution);
+  }
+
+  /**
+   * Encodes a timestamped GPS trajectory into a compact lossless binary buffer.
+   */
+  public static encodeTrajectory(
+    points: TrajectoryPoint[],
+    resolution: number,
+    options?: EncodeTrajectoryOptions
+  ): Uint8Array {
+    return encodeTrajectory(points, resolution, options);
+  }
+
+  /**
+   * Compresses pre-aggregated `TrajectoryRun[]` into a compact binary buffer.
+   */
+  public static compressRuns(runs: TrajectoryRun[]): Uint8Array {
+    return compressRuns(runs);
+  }
+
+  /**
+   * Decodes a binary trajectory buffer back into its exact `TrajectoryRun[]` sequence.
+   */
+  public static decodeTrajectory(bytes: Uint8Array): TrajectoryRun[] {
+    return decodeTrajectory(bytes);
+  }
+
+  /**
+   * Converts parallel `GeoCoord[]` and timestamp arrays into `TrajectoryPoint[]`.
+   */
+  public static routeToGeoPoints(route: GeoCoord[], timestampsMs: number[]): TrajectoryPoint[] {
+    return routeToGeoPoints(route, timestampsMs);
+  }
+
+  /**
+   * Builds a 4D spatio-temporal safety / ETA corridor around a planned route.
+   */
+  public static routeCorridor(
+    route: GeoCoord[],
+    resolution: number,
+    options: RouteCorridorOptions
+  ): RouteCorridor {
+    return routeCorridor(route, resolution, options);
+  }
+
+  /**
+   * Checks live `(cell, t)` status (`ON_ROUTE`, `OFF_ROUTE`, `EARLY`, `LATE`) against a corridor.
+   */
+  public static checkCorridorStatus(
+    corridor: RouteCorridor,
+    cell: TriHexId,
+    t: number
+  ): CorridorStatus {
+    return checkCorridorStatus(corridor, cell, t);
+  }
+
+  /**
+   * Returns `true` if `(cell, t)` falls within both spatial and temporal bounds of a corridor.
+   */
+  public static isInCorridor(corridor: RouteCorridor, cell: TriHexId, t: number): boolean {
+    return isInCorridor(corridor, cell, t);
+  }
+
+  /**
    * Creates an instance of the Multi-Tier Mobility Dispatch Engine
    */
   public static createDispatchEngine(options?: DispatchEngineOptions): DispatchEngine {
@@ -847,6 +1081,7 @@ export * from './bounds';
 export * from './candidate-recall';
 export * from './compaction';
 export * from './constants';
+export * from './corridor';
 export * from './directed-edge';
 export * from './dispatch';
 export * from './geojson';
@@ -857,9 +1092,11 @@ export * from './network-metric';
 export * from './rasterization';
 export * from './routing';
 export * from './serialization';
+export * from './spacetime';
 export * from './spatial-metrics';
 export * from './spatial-union';
 export * from './topology';
+export * from './trajectory';
 export * from './triangle-quadtree';
 export * from './types';
 export * from './validation';

@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Space-Time (4D) Indexing (Track 4)**:
+  - `src/spacetime.ts`: `timeBucket` / `bucketStartMs` (8 granularities), 3 explicit schemes (`composite`, `int128`, and tagged 63-bit `packed64` with bits 61–62 = `11` for primal res ≤ 11 and optional `epochOffsetMs`), `spaceTimeRange`, and `formatSpaceTimeRedisKey` (matching `src/dispatch.ts` hash-tag format). `TriHexId` stays strictly spatial.
+  - `src/trajectory.ts`: lossless binary codec (`encodeTrajectory`, `compressRuns`, `decodeTrajectory`) combining RLE dwell times, bit-packed neighbor chain codes (2 bits primal / 3 bits dual + escape codes for signal gaps), and LEB128 varint timestamp deltas.
+  - `src/corridor.ts`: `routeCorridor`, `checkCorridorStatus` (`ON_ROUTE` | `OFF_ROUTE` | `EARLY` | `LATE`), and `isInCorridor` with geodesic ETA interpolation and `bufferK` ring expansion.
+  - Added integration guide `docs/integrations/spacetime.md` and `test/trihex-spacetime.test.ts`.
 - **Visualization & GPU Tooling (Track 3)**:
   - **`@trihex/deckgl` (`packages/deckgl/`)**: binary-attribute `TriHexLayer` (`SolidPolygonLayer` with flat `Float64Array`/`Uint32Array` buffers, zero GeoJSON allocation), antimeridian-safe longitude unwrapping, O(1) `BoundaryLRUCache`, and optional Web Worker entry point (`@trihex/deckgl/worker`).
   - **`@trihex/tiles` (`packages/tiles/`)**: `trihex-tiles` CLI with dynamic MVT server (`node:http` + `geojson-vt` + `vt-pbf` + TileJSON 3.0.0), zoom-to-resolution helper (`resolutionForZoom`), and static GeoJSONL exporter with `tippecanoe` `.pmtiles` command.
