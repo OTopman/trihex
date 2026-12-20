@@ -538,13 +538,15 @@ function orderCyclic(center: Vector3D, points: Vector3D[]): Vector3D[] {
 }
 
 /**
- * Constructs the genuine spherical Voronoi dual cell (HexDual) for a given TriHexId.
- *
- * Accepts either a primal triangle cell ID or a dual Voronoi cell ID.
- * Returns the exact Voronoi polygon boundary (5 vertices for 12 pentagonal singularities,
- * 6 vertices for regular hexagons) and exact edge-sharing dual neighbors.
+ * Resolves any primal or dual TriHexId to its unique canonical dual vertex coordinates.
  */
-export function getHexDual(id: TriHexId): HexDual {
+function resolveCanonicalDualVertex(id: TriHexId): {
+  face: number;
+  resolution: number;
+  I: number;
+  J: number;
+  isCorner: boolean;
+} {
   validateCellId(id);
 
   let face: number;
@@ -569,19 +571,33 @@ export function getHexDual(id: TriHexId): HexDual {
   }
 
   const can = getCanonicalVertex(face, resolution, I, J);
-  const N = 1 << resolution;
+  return { face: can.face, resolution, I: can.I, J: can.J, isCorner: can.isCorner };
+}
+
+/**
+ * Constructs the genuine spherical Voronoi dual cell (HexDual) for a given TriHexId.
+ *
+ * Accepts either a primal triangle cell ID or a dual Voronoi cell ID.
+ * Returns the exact Voronoi polygon boundary (5 vertices for 12 pentagonal singularities,
+ * 6 vertices for regular hexagons) and exact edge-sharing dual neighbors.
+ */
+export function getHexDual(id: TriHexId): HexDual {
+  const can = resolveCanonicalDualVertex(id);
+  const N = 1 << can.resolution;
 
   const centerGeo = inverseProjectFromFace(can.face, can.I / N, can.J / N);
   const center3D = geoToVector3D(centerGeo.lat, centerGeo.lng);
 
-  const circumcenters = getCircumcentersForVertex(can.face, resolution, can.I, can.J);
+  const circumcenters = getCircumcentersForVertex(can.face, can.resolution, can.I, can.J);
   const ordered3D = orderCyclic(center3D, circumcenters);
   const boundary = ordered3D.map(vector3DToGeo);
 
-  const neighborVerts = getNeighborVertices(can.face, resolution, can.I, can.J);
-  const neighborIds = neighborVerts.map((nv) => packDualCellId(nv.face, resolution, nv.I, nv.J));
+  const neighborVerts = getNeighborVertices(can.face, can.resolution, can.I, can.J);
+  const neighborIds = neighborVerts.map((nv) =>
+    packDualCellId(nv.face, can.resolution, nv.I, nv.J)
+  );
 
-  const canonicalDualId = packDualCellId(can.face, resolution, can.I, can.J);
+  const canonicalDualId = packDualCellId(can.face, can.resolution, can.I, can.J);
   const isPentagon = circumcenters.length === 5;
   const degree = isPentagon ? 5 : 6;
 
@@ -601,10 +617,14 @@ export function getHexDual(id: TriHexId): HexDual {
  * For regular cells: returns exactly 6 edge-sharing hexagonal dual neighbors.
  * For the 12 icosahedral singularities: returns exactly 5 pentagonal dual neighbors.
  * Every reported neighbor shares a complete dual edge with the origin cell.
+ *
+ * Fast path: skips spherical circumcenter computation and cyclic boundary ordering,
+ * producing the exact same neighbor IDs and order as `getHexDual(id).neighbors`.
  */
 export function getHexNeighbors(id: TriHexId): TriHexId[] {
-  const dual = getHexDual(id);
-  return dual.neighbors;
+  const can = resolveCanonicalDualVertex(id);
+  const neighborVerts = getNeighborVertices(can.face, can.resolution, can.I, can.J);
+  return neighborVerts.map((nv) => packDualCellId(nv.face, can.resolution, nv.I, nv.J));
 }
 
 /**
