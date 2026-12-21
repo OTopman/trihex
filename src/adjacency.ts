@@ -119,6 +119,10 @@ export function cellDisk(originId: TriHexId, radius: number): TriHexId[] {
   validateRadius(radius, MAX_CELL_RING_RADIUS);
 
   if (radius === 0) return [originId];
+  if (radius === 1) {
+    const [n0, n1, n2] = getCellNeighbors(originId);
+    return [originId, n0, n1, n2];
+  }
 
   const hi = Number(originId >> 32n);
   const resolution = (hi >>> 22) & 0x0f;
@@ -134,7 +138,14 @@ export function cellDisk(originId: TriHexId, radius: number): TriHexId[] {
       const total = 1 + (3 * radius * (radius + 1)) / 2;
       const cells = new Array<TriHexId>(total);
       cells[0] = originId;
-      let idx = 1;
+      // Bucket write cursors per ring d (ring d has exactly 3*d cells):
+      // preserves non-decreasing graph distance order without any Set or queue allocation.
+      const ringCursor = new Int32Array(radius + 1);
+      let start = 1;
+      for (let d = 1; d <= radius; d++) {
+        ringCursor[d] = start;
+        start += 3 * d;
+      }
 
       for (let dx = -radius; dx <= radius; dx++) {
         const adx = dx < 0 ? -dx : dx;
@@ -148,13 +159,14 @@ export function cellDisk(originId: TriHexId, radius: number): TriHexId[] {
           const dzUp = x + y - z0;
           const dUp = baseDist + (dzUp < 0 ? -dzUp : dzUp);
           if (dUp > 0 && dUp <= radius) {
-            cells[idx++] = facePrefix | BigInt(gridToMortonInt(x, y, true, resolution));
+            cells[ringCursor[dUp]++] = facePrefix | BigInt(gridToMortonInt(x, y, true, resolution));
           }
 
           const dzDn = x + y + 1 - z0;
           const dDn = baseDist + (dzDn < 0 ? -dzDn : dzDn);
           if (dDn > 0 && dDn <= radius) {
-            cells[idx++] = facePrefix | BigInt(gridToMortonInt(x, y, false, resolution));
+            cells[ringCursor[dDn]++] =
+              facePrefix | BigInt(gridToMortonInt(x, y, false, resolution));
           }
         }
       }

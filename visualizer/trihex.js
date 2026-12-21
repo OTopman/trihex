@@ -1232,6 +1232,10 @@ function cellDisk(originId, radius) {
   validateCellId(originId);
   validateRadius(radius, MAX_CELL_RING_RADIUS);
   if (radius === 0) return [originId];
+  if (radius === 1) {
+    const [n0, n1, n2] = getCellNeighbors(originId);
+    return [originId, n0, n1, n2];
+  }
   const hi = Number(originId >> 32n);
   const resolution = hi >>> 22 & 15;
   if (resolution > 0 && (hi & 2097152) === 0) {
@@ -1246,7 +1250,12 @@ function cellDisk(originId, radius) {
       const total = 1 + 3 * radius * (radius + 1) / 2;
       const cells2 = new Array(total);
       cells2[0] = originId;
-      let idx = 1;
+      const ringCursor = new Int32Array(radius + 1);
+      let start = 1;
+      for (let d = 1; d <= radius; d++) {
+        ringCursor[d] = start;
+        start += 3 * d;
+      }
       for (let dx = -radius; dx <= radius; dx++) {
         const adx = dx < 0 ? -dx : dx;
         const x = x0 + dx;
@@ -1258,12 +1267,12 @@ function cellDisk(originId, radius) {
           const dzUp = x + y - z0;
           const dUp = baseDist + (dzUp < 0 ? -dzUp : dzUp);
           if (dUp > 0 && dUp <= radius) {
-            cells2[idx++] = facePrefix | BigInt(gridToMortonInt(x, y, true, resolution));
+            cells2[ringCursor[dUp]++] = facePrefix | BigInt(gridToMortonInt(x, y, true, resolution));
           }
           const dzDn = x + y + 1 - z0;
           const dDn = baseDist + (dzDn < 0 ? -dzDn : dzDn);
           if (dDn > 0 && dDn <= radius) {
-            cells2[idx++] = facePrefix | BigInt(gridToMortonInt(x, y, false, resolution));
+            cells2[ringCursor[dDn]++] = facePrefix | BigInt(gridToMortonInt(x, y, false, resolution));
           }
         }
       }

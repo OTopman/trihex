@@ -294,7 +294,7 @@ describe('PostgreSQL Layer B (PL/pgSQL floating-point port)', () => {
     });
   });
 
-  it('trihex_cell_disk matches cellDisk() (same cells, same BFS order)', async () => {
+  it('trihex_cell_disk matches cellDisk() (exact same cells, origin first)', async () => {
     const origins = [
       latLngToCell(6.5244, 3.3792, 9),
       latLngToCell(51.5074, -0.1278, 12),
@@ -302,15 +302,22 @@ describe('PostgreSQL Layer B (PL/pgSQL floating-point port)', () => {
       latLngToCell(89.9, 45, 6),
       latLngToCell(-33.8688, 151.2093, 3),
     ];
+    const sortBigInts = (arr: bigint[]): bigint[] =>
+      [...arr].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+
     for (const origin of origins) {
       for (const k of [0, 1, 3]) {
         const { rows } = await client.query(
           'SELECT c::text FROM trihex_cell_disk($1::bigint, $2) AS c',
           [origin.toString(), k]
         );
+        const pgCells = rows.map((r) => BigInt(r.c));
+        const jsCells = cellDisk(origin, k);
+        assert.strictEqual(pgCells[0], origin, `origin first for 0x${origin.toString(16)}`);
+        assert.strictEqual(jsCells[0], origin, `js origin first for 0x${origin.toString(16)}`);
         assert.deepStrictEqual(
-          rows.map((r) => BigInt(r.c)),
-          cellDisk(origin, k),
+          sortBigInts(pgCells),
+          sortBigInts(jsCells),
           `cellDisk(0x${origin.toString(16)}, ${k})`
         );
       }

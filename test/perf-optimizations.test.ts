@@ -205,7 +205,13 @@ describe('Hot-path optimizations: correctness, accuracy & security parity', () =
       const ref = bfsDisk(interior, k, (id) => getCellNeighbors(id));
       assert.strictEqual(fast.length, 1 + (3 * k * (k + 1)) / 2);
       assert.strictEqual(new Set(fast).size, ref.size);
-      for (const c of fast) assert(ref.has(c));
+      let prevDist = 0;
+      for (const c of fast) {
+        assert(ref.has(c));
+        const d = gridDistance(interior, c);
+        assert(d >= prevDist, `cellDisk not ring-ordered: ${d} < ${prevDist}`);
+        prevDist = d;
+      }
     }
 
     // Face-edge / seam cell at res 3
