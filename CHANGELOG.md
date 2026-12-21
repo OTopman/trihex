@@ -10,6 +10,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Formal Specification v2, Comparative Benchmarks & Hot-Path Performance (Track 6)**:
+  - Upgraded `SPECIFICATION.md` to v2.0.0 with complete radial gnomonic projection & deterministic seam tie-breaking (`minBary >= -1e-9`), formal proofs (Euler / 12 pentagons, 1:4 B-Tree interval density, `packed64` disjointness), empirical primal/dual area distortion tables, PostgreSQL `glibc` vs V8 1-ULP midpoint note, and §10 packaging model.
+  - `scripts/distortion.ts` (`npm run spec:distortion`) generating `docs/spec/distortion.json` (primal res 0–12, dual res 0–10 incl. pentagon/hexagon area ratios), validated by `test/spec-distortion.test.ts`.
+  - `benchmarks/comparative/run.ts` (`npm run benchmark:comparative`) and `docs/benchmarks.md` — 5-round interleaved head-to-head comparison of TriHex vs H3 (`h3-js 4.5.0`) and S2 (`s2js 1.44.0`) at the area-matched district tier (`benchmarks/comparative/latest.json`).
+  - `docs/compatibility.md` — full entry-point, optional peer, `@trihex/*` workspace package, and Node.js runtime support matrix.
+  - Added `dualCellToLatLng(id)` and zero-allocation typed-array batch APIs `latLngsToCells(Float64Array, res)` and `cellsToLatLngs(BigInt64Array | TriHexId[])` with full validation.
+  - Fixed `cellToLatLng(dualCellId)` so dual Voronoi cell IDs decode to their true vertex center instead of being unpacked as primal Morton codes.
+  - Zero-compromise hot-path optimizations (preserving all 63-bit padding-bit security checks, DoS bounds, and conformance vectors): 32-bit SMI `(hi, lo)` validation & Morton loops, precomputed 20-face icosahedron tables with exact face-cone culling (`min dot = 0.79465`), O(1) enclosing triangle in `latLngToDualCell`, direct 3D interior circumcenter computation in `getHexDualBoundary` (also halving res-12 circumcenter equidistance error from `15.4 µm` to `7.8 µm`), same-face integer lattice walks for `hexRing` and `cellDisk`, provably exact O(1) same-face `gridDistance`, and native `Set<bigint>` / `Map<bigint>` BFS fallbacks (`test/perf-optimizations.test.ts`).
 - **OGC DGGS Compliance & H3/S2 Bridges (Track 5)**:
   - `src/predicates.ts`: exact integer-only hierarchical predicates (`cellEquals`, `cellContains`, `cellWithin`, `cellIntersects`, `cellTouches`, `cellDisjoint`) and compacted mixed-resolution set predicates (`cellSetsIntersect`, `cellSetContainsCell`, `cellSetContains`).
   - `src/zone-id.ts` & `docs/ogc/`: textual zone IDs (`T-{face}-{res}-{mortonHex}` / `H-{face}-{res}-{I}-{J}`), proposed `urn:ogc:dggrs:trihex:` URIs, `trihex-dggrs.json`, and Topic 21 conformance checklist.

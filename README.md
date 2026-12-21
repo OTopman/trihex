@@ -278,9 +278,11 @@ const clusterBox = cellsToBBox([cell]);    // Wraps cleanly (minLng > maxLng) ac
 const center = cellsToCentroid([cell]);    // Area-weighted 3D spherical centroid
 const covered = bboxToCells(box, 8);       // Primal cells intersecting the box
 
-// Zero-copy-ready BigInt64Array bridge for Arrow / Parquet int64 buffers
+// Zero-copy-ready BigInt64Array bridge & typed-array batch ETL (3M+ pts/s)
 const buffer = cellsToBigInt64Array(covered);
 const roundTrip = bigInt64ArrayToCells(buffer);
+const batchIds = latLngsToCells(new Float64Array([6.5244, 3.3792, 40.7128, -74.006]), 11);
+const batchCoords = cellsToLatLngs(batchIds); // interleaved [lat0, lng0, lat1, lng1]
 ```
 
 - `cellToBBox` and `cellsToBBox` account for **great-circle edge curvature** (high-latitude edges bulge poleward beyond their vertices), **antimeridian crossings** (`minLng > maxLng`), and **pole containment** (longitude extends to `[-180, 180]`).
@@ -354,6 +356,12 @@ Add-on workspace packages keep `trihex` at zero runtime dependencies:
 npm test                  # verifies the JS core against conformance/vectors/*.jsonl
 npm run conformance:generate
 ```
+
+## Specification, Benchmarks & Compatibility
+
+- **[SPECIFICATION.md](SPECIFICATION.md)** (v2.0.0): mathematical specification, projection & seam tie-breaking, formal proofs (Euler/12 pentagons, 1:4 density, `packed64` disjointness), and empirical primal/dual area distortion tables ([docs/spec/distortion.json](docs/spec/distortion.json)).
+- **[docs/benchmarks.md](docs/benchmarks.md)**: reproducible head-to-head comparison of TriHex vs H3 (`h3-js`) and S2 (`s2js`) on area-matched global workloads (`npm run benchmark:comparative`).
+- **[docs/compatibility.md](docs/compatibility.md)**: entry points, optional peer dependencies, `@trihex/*` workspace packages, and Node.js runtime support matrix.
 
 ---
 

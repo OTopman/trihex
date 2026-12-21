@@ -1,0 +1,431 @@
+{
+  "env": {
+    "date": "2026-12-21",
+    "node": "v22.22.3",
+    "platform": "darwin x64",
+    "cpu": "Intel(R) Core(TM) i7-8569U CPU @ 2.80GHz",
+    "cpus": 8,
+    "memoryGb": 16,
+    "exposeGc": true,
+    "h3Version": "4.5.0",
+    "s2jsVersion": "1.44.0",
+    "matchedResolutions": {
+      "h3Res": 7,
+      "triRes": 11,
+      "dualRes": 12,
+      "s2Level": 12
+    },
+    "sinkCheck": 0
+  },
+  "workloads": {
+    "encode": [
+      {
+        "name": "TriHex primal (res 11)",
+        "runtime": "JS/TS",
+        "opsPerSec": 2058183,
+        "spreadPct": 26.5,
+        "p50Us": 0.39,
+        "p95Us": 0.47,
+        "p99Us": 0.65
+      },
+      {
+        "name": "TriHex dual (res 12)",
+        "runtime": "JS/TS",
+        "opsPerSec": 1821845,
+        "spreadPct": 59.1,
+        "p50Us": 0.45,
+        "p95Us": 0.55,
+        "p99Us": 0.74
+      },
+      {
+        "name": "H3 (res 7)",
+        "runtime": "C/WASM",
+        "opsPerSec": 646780,
+        "spreadPct": 14.8,
+        "p50Us": 1.34,
+        "p95Us": 1.93,
+        "p99Us": 2.23
+      },
+      {
+        "name": "S2 (level 12)",
+        "runtime": "JS/TS",
+        "opsPerSec": 956245,
+        "spreadPct": 22.3,
+        "p50Us": 0.81,
+        "p95Us": 1.36,
+        "p99Us": 1.54
+      }
+    ],
+    "decode": [
+      {
+        "name": "TriHex primal cellToLatLng",
+        "runtime": "JS/TS",
+        "opsPerSec": 1827610,
+        "spreadPct": 40.3,
+        "p50Us": 0.39,
+        "p95Us": 0.47,
+        "p99Us": 0.72
+      },
+      {
+        "name": "TriHex dual dualCellToLatLng",
+        "runtime": "JS/TS",
+        "opsPerSec": 2256830,
+        "spreadPct": 44.9,
+        "p50Us": 0.32,
+        "p95Us": 0.37,
+        "p99Us": 0.49
+      },
+      {
+        "name": "H3 cellToLatLng",
+        "runtime": "C/WASM",
+        "opsPerSec": 1082341,
+        "spreadPct": 72,
+        "p50Us": 0.8,
+        "p95Us": 1.03,
+        "p99Us": 1.33
+      },
+      {
+        "name": "S2 cellid.latLng",
+        "runtime": "JS/TS",
+        "opsPerSec": 483182,
+        "spreadPct": 92.5,
+        "p50Us": 1.16,
+        "p95Us": 1.57,
+        "p99Us": 3.7
+      }
+    ],
+    "neighbors1": [
+      {
+        "name": "TriHex primal getCellNeighbors",
+        "runtime": "JS/TS",
+        "opsPerSec": 821914,
+        "spreadPct": 16.7,
+        "p50Us": 1.03,
+        "p95Us": 1.14,
+        "p99Us": 1.46
+      },
+      {
+        "name": "TriHex dual getHexNeighbors",
+        "runtime": "JS/TS",
+        "opsPerSec": 852868,
+        "spreadPct": 199.3,
+        "p50Us": 1.03,
+        "p95Us": 1.14,
+        "p99Us": 1.45
+      },
+      {
+        "name": "H3 gridDisk(k=1)",
+        "runtime": "C/WASM",
+        "opsPerSec": 317329,
+        "spreadPct": 45.1,
+        "p50Us": 2.94,
+        "p95Us": 3.52,
+        "p99Us": 9.56
+      },
+      {
+        "name": "S2 edgeNeighbors",
+        "runtime": "JS/TS",
+        "opsPerSec": 144823,
+        "spreadPct": 58.3,
+        "p50Us": 5.45,
+        "p95Us": 8.76,
+        "p99Us": 20.95
+      }
+    ],
+    "kRing3": [
+      {
+        "name": "TriHex primal cellDisk(k=3)",
+        "runtime": "JS/TS",
+        "opsPerSec": 369202,
+        "spreadPct": 5.3,
+        "p50Us": 2.47,
+        "p95Us": 2.71,
+        "p99Us": 4.73
+      },
+      {
+        "name": "TriHex dual hexRing(k=3)",
+        "runtime": "JS/TS",
+        "opsPerSec": 497022,
+        "spreadPct": 66.6,
+        "p50Us": 1.7,
+        "p95Us": 2.01,
+        "p99Us": 2.52
+      },
+      {
+        "name": "H3 gridDisk(k=3)",
+        "runtime": "C/WASM",
+        "opsPerSec": 82040,
+        "spreadPct": 31.2,
+        "p50Us": 11.76,
+        "p95Us": 13.92,
+        "p99Us": 24.76
+      }
+    ],
+    "kRing5": [
+      {
+        "name": "TriHex primal cellDisk(k=5)",
+        "runtime": "JS/TS",
+        "opsPerSec": 171905,
+        "spreadPct": 19.7,
+        "p50Us": 5.21,
+        "p95Us": 5.71,
+        "p99Us": 18.76
+      },
+      {
+        "name": "TriHex dual hexRing(k=5)",
+        "runtime": "JS/TS",
+        "opsPerSec": 249287,
+        "spreadPct": 10,
+        "p50Us": 3.46,
+        "p95Us": 4.14,
+        "p99Us": 9.1
+      },
+      {
+        "name": "H3 gridDisk(k=5)",
+        "runtime": "C/WASM",
+        "opsPerSec": 36068,
+        "spreadPct": 5.3,
+        "p50Us": 26.84,
+        "p95Us": 31.02,
+        "p99Us": 41.19
+      }
+    ],
+    "gridDistance3": [
+      {
+        "name": "TriHex primal gridDistance (d≈3)",
+        "runtime": "JS/TS",
+        "opsPerSec": 617673,
+        "spreadPct": 91,
+        "p50Us": 1.16,
+        "p95Us": 1.33,
+        "p99Us": 5.23
+      },
+      {
+        "name": "H3 gridDistance (d≈3)",
+        "runtime": "C/WASM",
+        "opsPerSec": 312693,
+        "spreadPct": 133.6,
+        "p50Us": 2.4,
+        "p95Us": 2.77,
+        "p99Us": 7.58
+      }
+    ],
+    "hierarchy": [
+      {
+        "name": "TriHex cellToParent (Δ1)",
+        "runtime": "JS/TS",
+        "opsPerSec": 3419253,
+        "spreadPct": 73.9,
+        "p50Us": 0.19,
+        "p95Us": 0.24,
+        "p99Us": 0.41
+      },
+      {
+        "name": "H3 cellToParent (Δ1)",
+        "runtime": "C/WASM",
+        "opsPerSec": 1282570,
+        "spreadPct": 75.2,
+        "p50Us": 0.64,
+        "p95Us": 0.77,
+        "p99Us": 0.9
+      },
+      {
+        "name": "S2 cellid.parent (Δ1)",
+        "runtime": "JS/TS",
+        "opsPerSec": 4496894,
+        "spreadPct": 36.2,
+        "p50Us": 0.13,
+        "p95Us": 0.14,
+        "p99Us": 0.19
+      },
+      {
+        "name": "TriHex cellToChildren (4)",
+        "runtime": "JS/TS",
+        "opsPerSec": 2396029,
+        "spreadPct": 52.1,
+        "p50Us": 0.3,
+        "p95Us": 0.41,
+        "p99Us": 0.6
+      },
+      {
+        "name": "TriHex cellToChildrenRange (O(1))",
+        "runtime": "JS/TS",
+        "opsPerSec": 3090301,
+        "spreadPct": 50.2,
+        "p50Us": 0.23,
+        "p95Us": 0.29,
+        "p99Us": 0.51
+      },
+      {
+        "name": "H3 cellToChildren (7)",
+        "runtime": "C/WASM",
+        "opsPerSec": 286864,
+        "spreadPct": 41.8,
+        "p50Us": 3.25,
+        "p95Us": 3.94,
+        "p99Us": 4.41
+      },
+      {
+        "name": "S2 cellid.children (4)",
+        "runtime": "JS/TS",
+        "opsPerSec": 2936104,
+        "spreadPct": 35.6,
+        "p50Us": 0.24,
+        "p95Us": 0.29,
+        "p99Us": 0.35
+      }
+    ],
+    "boundary": [
+      {
+        "name": "TriHex primal cellToBoundary (3v)",
+        "runtime": "JS/TS",
+        "opsPerSec": 1331566,
+        "spreadPct": 51.9,
+        "p50Us": 0.6,
+        "p95Us": 0.77,
+        "p99Us": 0.98
+      },
+      {
+        "name": "TriHex dual getHexDualBoundary (5-6v)",
+        "runtime": "JS/TS",
+        "opsPerSec": 583521,
+        "spreadPct": 65.2,
+        "p50Us": 1.43,
+        "p95Us": 1.71,
+        "p99Us": 2.27
+      },
+      {
+        "name": "H3 cellToBoundary (5-6v)",
+        "runtime": "C/WASM",
+        "opsPerSec": 437914,
+        "spreadPct": 66.6,
+        "p50Us": 2.15,
+        "p95Us": 2.4,
+        "p99Us": 2.74
+      },
+      {
+        "name": "S2 Cell.vertex(0..3) (4v)",
+        "runtime": "JS/TS",
+        "opsPerSec": 366165,
+        "spreadPct": 10,
+        "p50Us": 1.86,
+        "p95Us": 4.65,
+        "p99Us": 8.02
+      }
+    ],
+    "polyfill": [
+      {
+        "name": "TriHex polygonToCells (res 11)",
+        "runtime": "JS/TS",
+        "opsPerSec": 4306,
+        "spreadPct": 27.8,
+        "p50Us": 186.72,
+        "p95Us": 321.88,
+        "p99Us": 575.57
+      },
+      {
+        "name": "H3 polygonToCells (res 7)",
+        "runtime": "C/WASM",
+        "opsPerSec": 1070,
+        "spreadPct": 57.8,
+        "p50Us": 701.78,
+        "p95Us": 1036.02,
+        "p99Us": 5613.81
+      }
+    ],
+    "batch10k": [
+      {
+        "name": "TriHex latLngsToCells (10k)",
+        "runtime": "JS/TS",
+        "opsPerSec": 267,
+        "spreadPct": 36.4,
+        "p50Us": 3505.93,
+        "p95Us": 4496.15,
+        "p99Us": 5604.59
+      },
+      {
+        "name": "H3 loop latLngToCell (10k)",
+        "runtime": "C/WASM",
+        "opsPerSec": 65,
+        "spreadPct": 15.8,
+        "p50Us": 14714.47,
+        "p95Us": 19001.08,
+        "p99Us": 23731.25
+      },
+      {
+        "name": "S2 loop fromLatLng+parent (10k)",
+        "runtime": "JS/TS",
+        "opsPerSec": 158,
+        "spreadPct": 2.3,
+        "p50Us": 6154.38,
+        "p95Us": 6849.88,
+        "p99Us": 9769.26
+      },
+      {
+        "name": "TriHex cellsToLatLngs (10k)",
+        "runtime": "JS/TS",
+        "opsPerSec": 276,
+        "spreadPct": 14.3,
+        "p50Us": 3352.36,
+        "p95Us": 5068.41,
+        "p99Us": 5876.02
+      },
+      {
+        "name": "H3 loop cellToLatLng (10k)",
+        "runtime": "C/WASM",
+        "opsPerSec": 120,
+        "spreadPct": 10.7,
+        "p50Us": 7967.86,
+        "p95Us": 9661.09,
+        "p99Us": 13701.44
+      },
+      {
+        "name": "S2 loop cellid.latLng (10k)",
+        "runtime": "JS/TS",
+        "opsPerSec": 92,
+        "spreadPct": 21.6,
+        "p50Us": 10449.98,
+        "p95Us": 13394.97,
+        "p99Us": 17923.64
+      }
+    ]
+  },
+  "distortion": [
+    {
+      "system": "TriHex primal",
+      "resolution": "res 11",
+      "minKm2": 3.7586,
+      "maxKm2": 7.3363,
+      "meanKm2": 6.1749,
+      "maxMinRatio": 1.952,
+      "cvPercent": 12.53
+    },
+    {
+      "system": "TriHex dual",
+      "resolution": "res 12",
+      "minKm2": 1.8798,
+      "maxKm2": 3.6682,
+      "meanKm2": 3.0875,
+      "maxMinRatio": 1.951,
+      "cvPercent": 12.53
+    },
+    {
+      "system": "H3",
+      "resolution": "res 7",
+      "minKm2": 3.1665,
+      "maxKm2": 6.2244,
+      "meanKm2": 5.2605,
+      "maxMinRatio": 1.966,
+      "cvPercent": 12.35
+    },
+    {
+      "system": "S2",
+      "resolution": "level 12",
+      "minKm2": 3.1479,
+      "maxKm2": 6.3769,
+      "meanKm2": 5.1938,
+      "maxMinRatio": 2.026,
+      "cvPercent": 14.44
+    }
+  ]
+}

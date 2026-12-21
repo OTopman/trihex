@@ -64,6 +64,8 @@
     "docs": "typedoc --options typedoc.json",
     "benchmark": "ts-node -T benchmarks/benchmark.ts",
     "benchmark:independent": "ts-node -T benchmarks/independent-benchmark.ts",
+    "benchmark:comparative": "ts-node -T benchmarks/comparative/run.ts",
+    "spec:distortion": "ts-node -T scripts/distortion.ts",
     "visualizer": "npx -y serve ./visualizer -p 3000",
     "example:streaming": "cd examples/streaming-fleet-dispatch && npm run demo",
     "prepublishOnly": "npm run build && npm test"
