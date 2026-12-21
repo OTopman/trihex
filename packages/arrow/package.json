@@ -1,0 +1,41 @@
+{
+  "name": "@trihex/arrow",
+  "version": "0.1.0",
+  "description": "Apache Arrow and GeoParquet adapter for TriHex 63-bit cell IDs (extension type trihex.cell)",
+  "main": "dist/index.js",
+  "module": "dist/esm/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/esm/index.js",
+      "require": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && esbuild src/index.ts --bundle --format=esm --platform=neutral --target=es2022 --packages=external --outfile=dist/esm/index.js && node -e \"require('fs').writeFileSync('dist/esm/package.json','{\\\"type\\\":\\\"module\\\"}\\n')\"",
+    "test": "vitest run"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "keywords": [
+    "trihex",
+    "apache-arrow",
+    "geoparquet",
+    "dggs",
+    "geospatial"
+  ],
+  "author": "Temitope Okunlola",
+  "license": "MIT",
+  "peerDependencies": {
+    "apache-arrow": ">=15.0.0 <22.0.0",
+    "trihex": "^1.0.0"
+  },
+  "devDependencies": {
+    "apache-arrow": "^18.0.0"
+  }
+}

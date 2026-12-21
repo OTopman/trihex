@@ -1,3 +1,4 @@
+import './setup';
 import { geoToVector3D } from '../src/icosahedron';
 import { getResolutionDualCells, TriHex, validateCellId } from '../src/index';
 
@@ -9,9 +10,12 @@ function assert(condition: boolean, message: string) {
 }
 
 function sharesCompleteEdge(a: bigint, b: bigint): boolean {
-  const vertices = (id: bigint) => TriHex.cellToBoundary(id)
-    .map((point) => geoToVector3D(point.lat, point.lng)
-      .map((coordinate) => coordinate.toFixed(10)).join(','));
+  const vertices = (id: bigint) =>
+    TriHex.cellToBoundary(id).map((point) =>
+      geoToVector3D(point.lat, point.lng)
+        .map((coordinate) => coordinate.toFixed(10))
+        .join(',')
+    );
   const aVertices = vertices(a);
   const bVertices = new Set(vertices(b));
   return aVertices.filter((vertex) => bVertices.has(vertex)).length === 2;
@@ -68,7 +72,9 @@ function runAuditProofs() {
 
     testedRanges++;
   }
-  console.log(`  ✓ Verified ${testedRanges} face ranges: 100% containment of children, 0% foreign face leaks, 0% foreign resolution leaks.`);
+  console.log(
+    `  ✓ Verified ${testedRanges} face ranges: 100% containment of children, 0% foreign face leaks, 0% foreign resolution leaks.`
+  );
 
   // =========================================================================
   // PROOF 2: 3-Edge-Neighbour Count & Reciprocal Symmetry (P0-2 Fix Verification)
@@ -102,11 +108,21 @@ function runAuditProofs() {
     }
   }
 
-  assert(nonThreeNeighbors === 0, `Expected 0 cells with != 3 neighbours, got ${nonThreeNeighbors}`);
-  assert(nonEdgeNeighbors === 0, `Expected every neighbour to share a complete edge, got ${nonEdgeNeighbors} violations`);
+  assert(
+    nonThreeNeighbors === 0,
+    `Expected 0 cells with != 3 neighbours, got ${nonThreeNeighbors}`
+  );
+  assert(
+    nonEdgeNeighbors === 0,
+    `Expected every neighbour to share a complete edge, got ${nonEdgeNeighbors} violations`
+  );
   assert(asymmetricEdges === 0, `Expected 0 asymmetric edges, got ${asymmetricEdges}`);
-  console.log(`  ✓ Sampled ${sampleCount} global cells: exactly 3 edge neighbours for 100% of cells.`);
-  console.log(`  ✓ Verified ${totalEdges} directed shared edges: 100.00% reciprocal symmetry (zero orphaned links).`);
+  console.log(
+    `  ✓ Sampled ${sampleCount} global cells: exactly 3 edge neighbours for 100% of cells.`
+  );
+  console.log(
+    `  ✓ Verified ${totalEdges} directed shared edges: 100.00% reciprocal symmetry (zero orphaned links).`
+  );
 
   // =========================================================================
   // PROOF 3: Antimeridian Crossing & Scanline Rasterization (P0-3 Fix Verification)
@@ -129,8 +145,13 @@ function runAuditProofs() {
     fijiCells.length < 300,
     `Antimeridian crossing must not leak across entire planet! Expected < 300 cells, got ${fijiCells.length}`
   );
-  assert(elapsedMs < 50, `Scanline rasterization must be fast (< 50ms), took ${elapsedMs.toFixed(2)}ms`);
-  console.log(`  ✓ Antimeridian crossing successfully resolved: ${fijiCells.length} cells in ${elapsedMs.toFixed(2)}ms (zero planetary leakage).`);
+  assert(
+    elapsedMs < 50,
+    `Scanline rasterization must be fast (< 50ms), took ${elapsedMs.toFixed(2)}ms`
+  );
+  console.log(
+    `  ✓ Antimeridian crossing successfully resolved: ${fijiCells.length} cells in ${elapsedMs.toFixed(2)}ms (zero planetary leakage).`
+  );
 
   // =========================================================================
   // PROOF 4: Compaction Ancestor Pruning & Canonicity (P1-3 Fix Verification)
@@ -144,9 +165,17 @@ function runAuditProofs() {
   const mixedInput = [child, parent, grandparent];
   const compacted = TriHex.compactCells(mixedInput);
 
-  assert(compacted.length === 1, `Compacted set must contain only 1 cell (the grandparent), got ${compacted.length}`);
-  assert(compacted[0] === grandparent, 'Subsumed parent and child must be pruned in favor of grandparent');
-  console.log(`  ✓ Redundant descendants successfully pruned: [grandparent, parent, child] collapsed to [grandparent].`);
+  assert(
+    compacted.length === 1,
+    `Compacted set must contain only 1 cell (the grandparent), got ${compacted.length}`
+  );
+  assert(
+    compacted[0] === grandparent,
+    'Subsumed parent and child must be pruned in favor of grandparent'
+  );
+  console.log(
+    `  ✓ Redundant descendants successfully pruned: [grandparent, parent, child] collapsed to [grandparent].`
+  );
 
   // =========================================================================
   // PROOF 5: Input Validation & Boundary Robustness
@@ -161,11 +190,13 @@ function runAuditProofs() {
   let threwExpected = false;
   try {
     TriHex.stringToCell('not-hex');
-  } catch (err) {
+  } catch {
     threwExpected = true;
   }
   assert(threwExpected, 'stringToCell must throw on invalid input');
-  console.log('  ✓ Robust validation verified across malformed strings, out-of-bounds BigInts, and overflow cases.');
+  console.log(
+    '  ✓ Robust validation verified across malformed strings, out-of-bounds BigInts, and overflow cases.'
+  );
 
   // =========================================================================
   // PROOF 6: PostgreSQL Signed 64-Bit Compatibility (Bit 63 == 0)
@@ -280,7 +311,10 @@ function runAuditProofs() {
   } catch (err: any) {
     threwRingDoS = err instanceof RangeError;
   }
-  assert(threwRingDoS, 'cellDisk must throw RangeError when radius exceeds MAX_CELL_RING_RADIUS (15)');
+  assert(
+    threwRingDoS,
+    'cellDisk must throw RangeError when radius exceeds MAX_CELL_RING_RADIUS (15)'
+  );
 
   console.log(
     '  ✓ Verified strict input rejection: NaNs, Infinities, latitude bounds, cluster IDs, and cellDisk DoS limits all safely enforced.'
@@ -341,9 +375,15 @@ function runAuditProofs() {
   }
   assert(threwCombined, 'validateCellId must reject dual cell with all lower 10 padding bits set');
 
-  console.log('  ✓ Verified 100% rejection of non-zero reserved bits across primal and dual cells (F-01 closed).');
+  console.log(
+    '  ✓ Verified 100% rejection of non-zero reserved bits across primal and dual cells (F-01 closed).'
+  );
 
   console.log('\n🏆 ALL AUDIT PROOFS VERIFIED WITH 100% MATHEMATICAL RIGOR!\n');
 }
 
-runAuditProofs();
+describe('TriHex Audit Proofs & Invariants Suite', () => {
+  it('passes all audit proofs and invariant verifications', () => {
+    runAuditProofs();
+  });
+});

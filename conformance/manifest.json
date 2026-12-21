@@ -1,0 +1,35 @@
+{
+  "specVersion": 1,
+  "trihexVersion": "1.0.0",
+  "seed": 7414245,
+  "files": {
+    "latlng_to_cell.jsonl": {
+      "lines": 19568,
+      "sha256": "36c1db38f3e7f3531153b67f924c493f8076ed111e186ab46ff0b3b860a660be"
+    },
+    "cell_geometry.jsonl": {
+      "lines": 2760,
+      "sha256": "7c16e2239e317aaeb98af2d04ddbf3169d4a295481e8921ba1f08242a71b83dd"
+    },
+    "hierarchy.jsonl": {
+      "lines": 1500,
+      "sha256": "c21c465d7a7be3a5be46866d2252a917880b073b6480efb8170f390a8eb97eeb"
+    },
+    "neighbors.jsonl": {
+      "lines": 1500,
+      "sha256": "65f5459ab97e5126c5d24350a7600d6d58623c6e8a6413097d268de9667de962"
+    },
+    "hex_dual.jsonl": {
+      "lines": 1848,
+      "sha256": "9c7c299c1e9e2dfe5126f0cef80a0c90fbc2f57a4914409741c44ca9b058c584"
+    },
+    "grid_distance.jsonl": {
+      "lines": 500,
+      "sha256": "3acfd0db449f23b8bb572f6094fbe9778b93cfd43736d980003ca880f098cd2e"
+    },
+    "cell_area.jsonl": {
+      "lines": 1000,
+      "sha256": "a969b0d38651546b0aac9154c786487660bae554721818c2b12ea2d590758ec1"
+    }
+  }
+}

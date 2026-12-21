@@ -21,8 +21,8 @@ export interface DriverPosition {
   lng: number;
   cellId: TriHexId;
   cityId: string;
-  version: number;     // Monotonic sequence token
-  updatedAt: number;   // Timestamp (epoch ms)
+  version: number; // Monotonic sequence token
+  updatedAt: number; // Timestamp (epoch ms)
   status?: DriverStatus;
 }
 
@@ -70,7 +70,10 @@ export const DEFAULT_SHARD_RESOLUTION = 4;
 /**
  * Generates an intra-city spatial shard identifier from a cell's coarse parent.
  */
-export function getSpatialShard(cellId: TriHexId, shardResolution = DEFAULT_SHARD_RESOLUTION): string {
+export function getSpatialShard(
+  cellId: TriHexId,
+  shardResolution = DEFAULT_SHARD_RESOLUTION
+): string {
   const parent = cellToParent(cellId, shardResolution);
   return cellToString(parent).substring(8, 16);
 }
@@ -80,7 +83,11 @@ export function getSpatialShard(cellId: TriHexId, shardResolution = DEFAULT_SHAR
  * Format: {market:shard}:cell:{cellIdHex}
  * Spatially distributes different parts of a city across all 16,384 Redis Cluster slots.
  */
-export function formatCellKey(cityId: string, cellId: TriHexId, shardResolution = DEFAULT_SHARD_RESOLUTION): string {
+export function formatCellKey(
+  cityId: string,
+  cellId: TriHexId,
+  shardResolution = DEFAULT_SHARD_RESOLUTION
+): string {
   const shard = getSpatialShard(cellId, shardResolution);
   const hex = cellToString(cellId);
   return `{${cityId}:${shard}}:cell:${hex}`;
@@ -90,7 +97,12 @@ export function formatCellKey(cityId: string, cellId: TriHexId, shardResolution 
  * Generates a Redis cluster-safe hash-tagged key for a driver's position record.
  * Format: {market:shard}:driver:{driverId}
  */
-export function formatDriverKey(cityId: string, driverId: string, cellId?: TriHexId, shardResolution = DEFAULT_SHARD_RESOLUTION): string {
+export function formatDriverKey(
+  cityId: string,
+  driverId: string,
+  cellId?: TriHexId,
+  shardResolution = DEFAULT_SHARD_RESOLUTION
+): string {
   if (cellId !== undefined) {
     const shard = getSpatialShard(cellId, shardResolution);
     return `{${cityId}:${shard}}:driver:${driverId}`;
@@ -289,7 +301,12 @@ export class InMemoryDriverRegistry {
  * Implementations can be Redis, PostgreSQL, DynamoDB, or In-Memory.
  */
 export interface DriverSpatialStore {
-  add(driverId: string, cell: TriHexId, version: number, metadata?: Partial<DriverPosition>): Promise<void>;
+  add(
+    driverId: string,
+    cell: TriHexId,
+    version: number,
+    metadata?: Partial<DriverPosition>
+  ): Promise<void>;
   remove(driverId: string, cell: TriHexId, version: number, cityId?: string): Promise<void>;
   findCandidates(cells: TriHexId[], limit: number, cityId?: string): Promise<string[]>;
 }
@@ -298,9 +315,14 @@ export interface DriverSpatialStore {
  * In-memory reference implementation of DriverSpatialStore
  */
 export class InMemoryDriverSpatialStore implements DriverSpatialStore {
-  constructor(private readonly registry: InMemoryDriverRegistry = new InMemoryDriverRegistry()) { }
+  constructor(private readonly registry: InMemoryDriverRegistry = new InMemoryDriverRegistry()) {}
 
-  public async add(driverId: string, cell: TriHexId, version: number, metadata?: Partial<DriverPosition>): Promise<void> {
+  public async add(
+    driverId: string,
+    cell: TriHexId,
+    version: number,
+    metadata?: Partial<DriverPosition>
+  ): Promise<void> {
     const cityId = metadata?.cityId ?? 'default';
     this.registry.update({
       driverId,
@@ -314,11 +336,20 @@ export class InMemoryDriverSpatialStore implements DriverSpatialStore {
     });
   }
 
-  public async remove(driverId: string, cell: TriHexId, version: number, cityId = 'default'): Promise<void> {
+  public async remove(
+    driverId: string,
+    cell: TriHexId,
+    version: number,
+    cityId = 'default'
+  ): Promise<void> {
     this.registry.remove(cityId, driverId, cell, version);
   }
 
-  public async findCandidates(cells: TriHexId[], limit: number, cityId = 'default'): Promise<string[]> {
+  public async findCandidates(
+    cells: TriHexId[],
+    limit: number,
+    cityId = 'default'
+  ): Promise<string[]> {
     const result: string[] = [];
     for (const cell of cells) {
       const cellKey = formatCellKey(cityId, cell);
@@ -382,7 +413,8 @@ export class DispatchEngine {
     validateCoordinates(position.lat, position.lng);
     validateCellId(position.cellId);
 
-    const version = position.version !== undefined ? position.version : (position.updatedAt ?? Date.now());
+    const version =
+      position.version !== undefined ? position.version : (position.updatedAt ?? Date.now());
     if (!Number.isFinite(version) || version < 0) {
       throw new TypeError(`version must be a non-negative number, received ${position.version}`);
     }
@@ -623,7 +655,8 @@ export class DispatchEngine {
           const isPenalized = effectiveDist > cand.dist * 1.2 || !sameCluster;
           // Conservative circuity factor: 1.6x for urban streets, 2.5x across barrier detours
           const circuityFactor = isPenalized ? 2.5 : 1.6;
-          const fallbackDurationSec = (effectiveDist / this.defaultAverageSpeedMps) * circuityFactor;
+          const fallbackDurationSec =
+            (effectiveDist / this.defaultAverageSpeedMps) * circuityFactor;
 
           return {
             driverId: cand.pos.driverId,
@@ -642,7 +675,9 @@ export class DispatchEngine {
         }
       });
 
-      const resolved = (await Promise.all(routePromises)).filter((item): item is CandidateScoring => item !== null);
+      const resolved = (await Promise.all(routePromises)).filter(
+        (item): item is CandidateScoring => item !== null
+      );
       resolved.sort((a, b) => a.finalScore - b.finalScore);
 
       const culled = resolved.slice(0, maxResults);

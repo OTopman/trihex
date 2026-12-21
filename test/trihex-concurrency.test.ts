@@ -1,9 +1,5 @@
-import {
-  DispatchEngine,
-  formatCellKey,
-  formatDriverKey,
-  getSpatialShard
-} from '../src/dispatch';
+import './setup';
+import { DispatchEngine, formatCellKey, formatDriverKey, getSpatialShard } from '../src/dispatch';
 import { TriHex } from '../src/index';
 
 function assert(condition: boolean, message: string) {
@@ -14,7 +10,9 @@ function assert(condition: boolean, message: string) {
 }
 
 async function runConcurrencyTests() {
-  console.log('⚡ Starting TriHex Concurrency, Atomic Lifecycle & Spatial Sharding Test Suite...\n');
+  console.log(
+    '⚡ Starting TriHex Concurrency, Atomic Lifecycle & Spatial Sharding Test Suite...\n'
+  );
 
   // =========================================================================
   // TEST 1: Out-of-Order GPS Packet Ingestion & Monotonic Rejection
@@ -24,7 +22,7 @@ async function runConcurrencyTests() {
   const cityId = 'lagos';
   const driverId = 'drv_async_101';
   const cellA = TriHex.latLngToCell(6.5244, 3.3792, 9);
-  const cellB = TriHex.latLngToCell(6.6000, 3.4500, 9);
+  const cellB = TriHex.latLngToCell(6.6, 3.45, 9);
 
   // 1. Ingest initial position at version 10
   const updated1 = await engine.updateDriverPosition({
@@ -48,8 +46,8 @@ async function runConcurrencyTests() {
     driverId,
     cityId,
     cellId: cellB,
-    lat: 6.5300,
-    lng: 3.3850,
+    lat: 6.53,
+    lng: 3.385,
     version: 8,
     updatedAt: 900,
     status: 'AVAILABLE',
@@ -58,9 +56,14 @@ async function runConcurrencyTests() {
 
   // Verify driver remained in cellA with version 10
   const posAfterStale = await engine.getDriverPosition(cityId, driverId, cellA);
-  assert(posAfterStale !== null && posAfterStale.version === 10, 'Driver must remain at version 10');
+  assert(
+    posAfterStale !== null && posAfterStale.version === 10,
+    'Driver must remain at version 10'
+  );
   assert(posAfterStale?.cellId === cellA, 'Driver must not have moved to cellB on stale packet');
-  console.log('  ✓ Stale out-of-order GPS packet rejected, state remained authoritative at version 10');
+  console.log(
+    '  ✓ Stale out-of-order GPS packet rejected, state remained authoritative at version 10'
+  );
 
   // =========================================================================
   // TEST 2: Atomic Cell Migration Without Ghost Duplication
@@ -70,8 +73,8 @@ async function runConcurrencyTests() {
     driverId,
     cityId,
     cellId: cellB,
-    lat: 6.5300,
-    lng: 3.3850,
+    lat: 6.53,
+    lng: 3.385,
     version: 11,
     updatedAt: 1100,
     status: 'AVAILABLE',
@@ -82,7 +85,9 @@ async function runConcurrencyTests() {
   const inCellB = await engine.getDriversInCell(cityId, cellB);
   assert(!inCellA.includes(driverId), 'Driver must be removed from old cellA');
   assert(inCellB.includes(driverId), 'Driver must be present in new cellB');
-  console.log('  ✓ Driver migrated from cellA to cellB atomically with zero ghost duplicates in cellA');
+  console.log(
+    '  ✓ Driver migrated from cellA to cellB atomically with zero ghost duplicates in cellA'
+  );
 
   // =========================================================================
   // TEST 3: Offline Tombstone & Resurrection Prevention
@@ -102,13 +107,16 @@ async function runConcurrencyTests() {
     driverId,
     cityId,
     cellId: cellB,
-    lat: 6.5300,
-    lng: 3.3850,
+    lat: 6.53,
+    lng: 3.385,
     version: 11,
     updatedAt: 1150,
     status: 'AVAILABLE',
   });
-  assert(resurrectAttempt === false, 'Late update with version 11 <= tombstone version 12 must be rejected');
+  assert(
+    resurrectAttempt === false,
+    'Late update with version 11 <= tombstone version 12 must be rejected'
+  );
 
   const posAfterResurrect = await engine.getDriverPosition(cityId, driverId, cellB);
   assert(posAfterResurrect === null, 'Driver must NOT be resurrected by stale GPS packet');
@@ -136,19 +144,27 @@ async function runConcurrencyTests() {
     const driverKey = formatDriverKey('lagos', 'test_drv', cell);
 
     assert(cellKey.includes(`{lagos:${shard}}`), `Cell key must include hashtag {lagos:${shard}}`);
-    assert(driverKey.includes(`{lagos:${shard}}`), `Driver key must include hashtag {lagos:${shard}}`);
+    assert(
+      driverKey.includes(`{lagos:${shard}}`),
+      `Driver key must include hashtag {lagos:${shard}}`
+    );
     shardKeys.add(shard);
   }
 
-  assert(shardKeys.size > 1, `Megacity Lagos must distribute across multiple spatial shards (found ${shardKeys.size})`);
-  console.log(`  ✓ Lagos locations distributed across ${shardKeys.size} distinct Redis Cluster hash tags`);
+  assert(
+    shardKeys.size > 1,
+    `Megacity Lagos must distribute across multiple spatial shards (found ${shardKeys.size})`
+  );
+  console.log(
+    `  ✓ Lagos locations distributed across ${shardKeys.size} distinct Redis Cluster hash tags`
+  );
 
   // =========================================================================
   // TEST 5: Real Asynchronous Concurrency Stress Test
   // =========================================================================
   console.log('\n▶ Test 5: Concurrent Asynchronous Race Condition Stress Test');
   const concurrentDriverId = 'drv_race_200';
-  const raceCell = TriHex.latLngToCell(6.4500, 3.4000, 9);
+  const raceCell = TriHex.latLngToCell(6.45, 3.4, 9);
 
   // Fire 100 concurrent position updates with shuffled version numbers [1..100] in parallel
   const versions = Array.from({ length: 100 }, (_, i) => i + 1);
@@ -165,8 +181,8 @@ async function runConcurrencyTests() {
         driverId: concurrentDriverId,
         cityId,
         cellId: raceCell,
-        lat: 6.4500 + ver * 0.00001,
-        lng: 3.4000 + ver * 0.00001,
+        lat: 6.45 + ver * 0.00001,
+        lng: 3.4 + ver * 0.00001,
         version: ver,
         updatedAt: Date.now() + ver,
         status: 'AVAILABLE',
@@ -176,16 +192,25 @@ async function runConcurrencyTests() {
 
   const finalPos = await engine.getDriverPosition(cityId, concurrentDriverId, raceCell);
   assert(finalPos !== null, 'Final position must exist');
-  assert(finalPos?.version === 100, `Final driver state must have highest version 100, got ${finalPos?.version}`);
+  assert(
+    finalPos?.version === 100,
+    `Final driver state must have highest version 100, got ${finalPos?.version}`
+  );
 
   const driversInRaceCell = await engine.getDriversInCell(cityId, raceCell);
-  assert(driversInRaceCell.filter((d) => d === concurrentDriverId).length === 1, 'Driver must appear exactly once in cell set');
-  console.log(`  ✓ 100 concurrent shuffled updates resolved with 100% determinism: final version = ${finalPos?.version}`);
+  assert(
+    driversInRaceCell.filter((d) => d === concurrentDriverId).length === 1,
+    'Driver must appear exactly once in cell set'
+  );
+  console.log(
+    `  ✓ 100 concurrent shuffled updates resolved with 100% determinism: final version = ${finalPos?.version}`
+  );
 
   console.log('\n🏆 ALL CONCURRENCY, LIFECYCLE & SPATIAL SHARDING TESTS PASSED PERFECTLY!\n');
 }
 
-runConcurrencyTests().catch((err) => {
-  console.error('Fatal error during concurrency tests:', err);
-  process.exit(1);
+describe('TriHex Concurrency Suite', () => {
+  it('passes all concurrency tests', async () => {
+    await runConcurrencyTests();
+  });
 });

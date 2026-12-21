@@ -1,0 +1,16 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "entryPoints": [
+    "src/index.ts",
+    "src/dispatch.ts",
+    "src/raster/index.ts",
+    "src/ogc/index.ts",
+    "src/bridges/index.ts"
+  ],
+  "out": "docs/api",
+  "readme": "README.md",
+  "name": "TriHex DGGS API Documentation",
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "cleanOutputDir": true
+}

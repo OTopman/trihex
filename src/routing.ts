@@ -52,7 +52,7 @@ export interface RouteCostProvider {
  * Routing provider wrapping a versioned RoadTopology graph.
  */
 export class TopologyRoutingProvider implements RouteCostProvider {
-  constructor(private readonly topology: RoadTopology) { }
+  constructor(private readonly topology: RoadTopology) {}
 
   public async getRouteCost(
     origin: GeoCoord,
@@ -76,13 +76,16 @@ export class TopologyRoutingProvider implements RouteCostProvider {
 
     const cost = this.topology.estimateCost(fromPos, toPos);
     if (cost.durationSeconds === Infinity) {
-      throw new Error(`Unreachable: no connected road path between locations on version ${this.topology.version}`);
+      throw new Error(
+        `Unreachable: no connected road path between locations on version ${this.topology.version}`
+      );
     }
 
     const accessDist = geodesicDistance(origin, fromPos.coordinate);
     const egressDist = geodesicDistance(toPos.coordinate, destination);
     const totalDist = accessDist + cost.distanceMeters + egressDist;
-    const totalDuration = accessDist / localSpeedMps + cost.durationSeconds + egressDist / localSpeedMps;
+    const totalDuration =
+      accessDist / localSpeedMps + cost.durationSeconds + egressDist / localSpeedMps;
 
     return {
       distanceMeters: Math.round(totalDist),
@@ -143,7 +146,7 @@ export class SimulatedRoadRoutingProvider implements RouteCostProvider {
   constructor(
     private readonly detourFactor = 1.35,
     private readonly speedKmh = 30
-  ) { }
+  ) {}
 
   public async getRouteCost(
     origin: GeoCoord,

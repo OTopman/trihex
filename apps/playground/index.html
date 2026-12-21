@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TriHex DGGS Playground</title>
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.0.0/dist/maplibre-gl.css" />
+  <link rel="stylesheet" href="./src/style.css" />
+</head>
+<body>
+  <div id="map"></div>
+
+  <header class="hud-header glass">
+    <div class="brand">
+      <span class="dot"></span>
+      <strong>TriHex</strong>
+      <span class="subtitle">DGGS Playground</span>
+    </div>
+    <div class="header-controls">
+      <button id="btn-proj" class="btn active">Globe</button>
+      <button id="btn-auto-lod" class="btn active">Auto-LOD: ON</button>
+      <select id="basemap-select" class="select">
+        <option value="dark">Dark Matter</option>
+        <option value="positron">Positron Light</option>
+        <option value="osm">OpenStreetMap</option>
+      </select>
+      <input id="search-input" class="input" type="text" placeholder="Jump: lat, lng or city" />
+      <button id="btn-search" class="btn">Go</button>
+      <button id="btn-toggle-ui" class="btn">Hide Panels</button>
+    </div>
+  </header>
+
+  <aside id="panel-left" class="panel panel-left glass">
+    <nav class="tabs">
+      <button class="tab active" data-tab="explorer">Grid</button>
+      <button class="tab" data-tab="pentagons">12 Pentagons</button>
+      <button class="tab" data-tab="polyfill">Polyfill</button>
+      <button class="tab" data-tab="routing">Route</button>
+      <button class="tab" data-tab="analytics">Analytics</button>
+    </nav>
+
+    <section id="tab-explorer" class="tab-body active">
+      <div class="row">
+        <label>Lattice Mode</label>
+        <div class="btn-group">
+          <button id="mode-triangle" class="btn">Primal △</button>
+          <button id="mode-dual" class="btn active">Dual ⬡</button>
+        </div>
+      </div>
+      <div class="row">
+        <label>Resolution: <strong id="res-val">2</strong></label>
+        <input id="res-slider" type="range" min="0" max="10" value="2" />
+      </div>
+      <div class="row">
+        <label>Opacity: <strong id="opacity-val">35%</strong></label>
+        <input id="opacity-slider" type="range" min="5" max="90" value="35" />
+      </div>
+      <div class="metrics">
+        <div><span>Euler Count</span><strong id="m-count">162</strong></div>
+        <div><span>Avg Edge</span><strong id="m-edge">—</strong></div>
+        <div><span>Avg Area</span><strong id="m-area">—</strong></div>
+      </div>
+      <p class="hint">Click any cell on the map to inspect its ID, area, perimeter, bbox, and neighbors.</p>
+    </section>
+
+    <section id="tab-pentagons" class="tab-body">
+      <p class="hint">Euler's theorem guarantees exactly 12 degree-5 pentagonal singularities at every resolution.</p>
+      <div class="row">
+        <strong id="pent-label">Pentagon 1 / 12</strong>
+        <div class="btn-group">
+          <button id="btn-pent-prev" class="btn">◀ Prev</button>
+          <button id="btn-pent-next" class="btn">Next ▶</button>
+        </div>
+      </div>
+      <button id="btn-pent-show-all" class="btn wide">Highlight All 12 Pentagons</button>
+    </section>
+
+    <section id="tab-polyfill" class="tab-body">
+      <p class="hint">Click on the map to add polygon vertices, then rasterize, compact, dissolve, and hull.</p>
+      <div class="btn-group wide">
+        <button id="btn-draw-toggle" class="btn">Start Drawing</button>
+        <button id="btn-draw-clear" class="btn">Clear</button>
+      </div>
+      <div class="row">
+        <label><input id="chk-compact" type="checkbox" checked /> Compact (4:1)</label>
+        <label><input id="chk-dissolve" type="checkbox" checked /> Dissolve</label>
+        <label><input id="chk-hull" type="checkbox" /> Convex Hull</label>
+      </div>
+      <div id="polyfill-stats" class="metrics">
+        <div><span>Vertices</span><strong id="pf-verts">0</strong></div>
+        <div><span>Cells</span><strong id="pf-cells">0</strong></div>
+        <div><span>Compacted</span><strong id="pf-compact">0</strong></div>
+      </div>
+    </section>
+
+    <section id="tab-routing" class="tab-body">
+      <p class="hint">Click an origin cell, then a destination cell to compute shortest gridPath and distance.</p>
+      <div class="btn-group wide">
+        <button id="btn-route-start" class="btn">Pick Origin/Dest</button>
+        <button id="btn-route-clear" class="btn">Clear</button>
+      </div>
+      <div class="row">
+        <label><input id="chk-rings" type="checkbox" checked /> Show k-ring shells</label>
+      </div>
+      <div class="metrics">
+        <div><span>Hops</span><strong id="rt-hops">—</strong></div>
+        <div><span>Origin</span><strong id="rt-origin">—</strong></div>
+        <div><span>Dest</span><strong id="rt-dest">—</strong></div>
+      </div>
+    </section>
+
+    <section id="tab-analytics" class="tab-body">
+      <p class="hint">Load the sample fleet dataset or upload a CSV (<code>lat,lng[,value]</code>).</p>
+      <div class="btn-group wide">
+        <button id="btn-load-sample" class="btn">Load Sample Fleet</button>
+        <label class="btn file-btn">Upload CSV<input id="csv-upload" type="file" accept=".csv,text/csv" hidden /></label>
+      </div>
+      <div class="row">
+        <label>Smoothing Kernel</label>
+        <select id="kernel-select" class="select">
+          <option value="none">None (raw)</option>
+          <option value="gaussian">Gaussian</option>
+          <option value="uniform">Uniform</option>
+          <option value="idw">IDW</option>
+        </select>
+      </div>
+      <div class="row">
+        <label>Radius k: <strong id="k-val">1</strong></label>
+        <input id="k-slider" type="range" min="0" max="4" value="1" />
+      </div>
+      <div class="row">
+        <label><input id="chk-dbscan" type="checkbox" /> Lattice DBSCAN</label>
+        <label><input id="chk-extrude" type="checkbox" checked /> 3D Extrude</label>
+      </div>
+      <div class="metrics">
+        <div><span>Points</span><strong id="an-points">0</strong></div>
+        <div><span>Active Cells</span><strong id="an-cells">0</strong></div>
+        <div><span>Clusters</span><strong id="an-clusters">—</strong></div>
+      </div>
+    </section>
+  </aside>
+
+  <aside id="panel-right" class="panel panel-right glass">
+    <h3>Cell Inspector</h3>
+    <div id="inspector-body" class="inspector-body">
+      <p class="hint">Click any cell on the map to inspect its properties.</p>
+    </div>
+  </aside>
+
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

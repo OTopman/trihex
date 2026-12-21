@@ -21,7 +21,7 @@ import {
   getSpatialShard,
   MIGRATE_DRIVER_LUA,
   REMOVE_DRIVER_LUA,
-  TriHex
+  TriHex,
 } from '../src';
 
 const REDIS_CLUSTER_NODES = [
@@ -70,7 +70,14 @@ async function runLiveRedisClusterTests() {
   try {
     cluster = await createClusterClient();
     const info = await cluster.cluster('INFO');
-    console.log('✓ Connected to real Redis Cluster. State:\n', (info as string).split('\r\n').filter(l => l.startsWith('cluster_')).slice(0, 6).join('\n'));
+    console.log(
+      '✓ Connected to real Redis Cluster. State:\n',
+      (info as string)
+        .split('\r\n')
+        .filter((l) => l.startsWith('cluster_'))
+        .slice(0, 6)
+        .join('\n')
+    );
   } catch (err: any) {
     console.error('❌ Failed to connect to Redis Cluster at 127.0.0.1:7379..7381:', err.message);
     console.error('Ensure docker compose -f docker-compose.redis-cluster.yml up -d is running.');
@@ -81,16 +88,21 @@ async function runLiveRedisClusterTests() {
   console.log('\n▶ Test 1: Redis Cluster Topology & Full 16,384 Slot Assignment');
   const clusterInfo = (await cluster.cluster('INFO')) as string;
   assert.ok(clusterInfo.includes('cluster_state:ok'), 'Cluster state must be ok');
-  assert.ok(clusterInfo.includes('cluster_slots_assigned:16384'), 'All 16384 slots must be assigned');
+  assert.ok(
+    clusterInfo.includes('cluster_slots_assigned:16384'),
+    'All 16384 slots must be assigned'
+  );
   assert.ok(clusterInfo.includes('cluster_known_nodes:3'), 'Cluster must have 3 primary nodes');
   console.log('  ✓ 3 Primary Nodes verified, cluster_state=ok, cluster_slots_assigned=16384');
 
   // TEST 2: Spatial Sharding & Intra-City Slot Distribution
-  console.log('\n▶ Test 2: Intra-City Spatial Sharding & Hash Slot Distribution (NYC Metro + Multi-City)');
+  console.log(
+    '\n▶ Test 2: Intra-City Spatial Sharding & Hash Slot Distribution (NYC Metro + Multi-City)'
+  );
   // Sample points across metropolitan regions
   const points = [
-    { name: 'NYC Downtown', lat: 40.7128, lng: -74.0060 },
-    { name: 'NYC Midtown', lat: 40.7580, lng: -73.9855 },
+    { name: 'NYC Downtown', lat: 40.7128, lng: -74.006 },
+    { name: 'NYC Midtown', lat: 40.758, lng: -73.9855 },
     { name: 'NYC Queens', lat: 40.7282, lng: -73.7949 },
     { name: 'NYC Brooklyn', lat: 40.6782, lng: -73.9442 },
     { name: 'NYC Bronx', lat: 40.8448, lng: -73.8648 },
@@ -121,7 +133,7 @@ async function runLiveRedisClusterTests() {
   console.log(`  ✓ Sampled regional points: mapped to ${shardSlotMap.size} unique spatial shards.`);
 
   // Count slot distribution across cluster masters
-  for (const [shardName, slot] of shardSlotMap.entries()) {
+  for (const [, slot] of shardSlotMap.entries()) {
     let nodeIndex = 0;
     if (slot >= 0 && slot <= 5460) nodeIndex = 1;
     else if (slot >= 5461 && slot <= 10922) nodeIndex = 2;
@@ -132,15 +144,21 @@ async function runLiveRedisClusterTests() {
 
   console.log('  ✓ Shard distribution across all 3 Redis Master nodes:');
   for (const [node, count] of nodeSlotCount.entries()) {
-    console.log(`    - ${node}: ${count} shards (${((count / shardSlotMap.size) * 100).toFixed(1)}%)`);
+    console.log(
+      `    - ${node}: ${count} shards (${((count / shardSlotMap.size) * 100).toFixed(1)}%)`
+    );
   }
   // Verify all 3 nodes hold shards
-  assert.strictEqual(nodeSlotCount.size, 3, 'Spatial shards must distribute across all 3 cluster master nodes');
+  assert.strictEqual(
+    nodeSlotCount.size,
+    3,
+    'Spatial shards must distribute across all 3 cluster master nodes'
+  );
 
   // TEST 3: Cross-Slot Multi-Key Safety Verification (Section 10)
   console.log('\n▶ Test 3: Cross-Slot Multi-Key Lua Safety & Rejection Verification');
-  const sampleCell = TriHex.latLngToCell(40.7128, -74.0060, 7);
-  const sampleShard = getSpatialShard(sampleCell);
+  const sampleCell = TriHex.latLngToCell(40.7128, -74.006, 7);
+  const _sampleShard = getSpatialShard(sampleCell);
   const newCellKey = formatCellKey('nyc', sampleCell);
   const driverKey = formatDriverKey('nyc', 'drv_live_100', sampleCell);
 
@@ -148,7 +166,11 @@ async function runLiveRedisClusterTests() {
   const driverSlot = (await cluster.cluster('KEYSLOT', driverKey)) as number;
   console.log(`  ✓ KEYS[1] (${newCellKey}) slot: ${cellSlot}`);
   console.log(`  ✓ KEYS[2] (${driverKey}) slot: ${driverSlot}`);
-  assert.strictEqual(cellSlot, driverSlot, 'KEYS[1] and KEYS[2] MUST hash to the exact same cluster slot via hash tag');
+  assert.strictEqual(
+    cellSlot,
+    driverSlot,
+    'KEYS[1] and KEYS[2] MUST hash to the exact same cluster slot via hash tag'
+  );
 
   // Clean test keys from previous runs
   await cluster.del(newCellKey);
@@ -159,7 +181,7 @@ async function runLiveRedisClusterTests() {
     driverId: 'drv_live_100',
     cityId: 'nyc',
     lat: 40.7128,
-    lng: -74.0060,
+    lng: -74.006,
     cellId: sampleCell.toString(),
     cellKey: newCellKey,
     version: 1,
@@ -176,7 +198,9 @@ async function runLiveRedisClusterTests() {
     payload1
   );
   assert.strictEqual(res1, 1, 'MIGRATE_DRIVER_LUA must succeed on real cluster');
-  console.log('  ✓ MIGRATE_DRIVER_LUA executed successfully on cluster node without CROSSSLOT error.');
+  console.log(
+    '  ✓ MIGRATE_DRIVER_LUA executed successfully on cluster node without CROSSSLOT error.'
+  );
 
   // Negative test: Intentionally attempt multi-key operation without matching hash tags
   const untaggedKey1 = 'nyc:shardA:cell:1234';
@@ -192,10 +216,15 @@ async function runLiveRedisClusterTests() {
   } catch (err: any) {
     if (err.message.includes('CROSSSLOT')) {
       crossSlotCaught = true;
-      console.log(`  ✓ Negative Test: Redis Cluster correctly rejected cross-slot keys: "${err.message}"`);
+      console.log(
+        `  ✓ Negative Test: Redis Cluster correctly rejected cross-slot keys: "${err.message}"`
+      );
     }
   }
-  assert.ok(crossSlotCaught, 'Redis Cluster MUST reject multi-key Lua commands that lack identical hash tags');
+  assert.ok(
+    crossSlotCaught,
+    'Redis Cluster MUST reject multi-key Lua commands that lack identical hash tags'
+  );
 
   // TEST 4: Lua Atomicity & Monotonic GPS Version Enforcement
   console.log('\n▶ Test 4: Lua Atomicity, Stale Packet Rejection, & Duplicate Handling');
@@ -218,7 +247,7 @@ async function runLiveRedisClusterTests() {
     driverId: 'drv_live_100',
     cityId: 'nyc',
     lat: 40.7128,
-    lng: -74.0060,
+    lng: -74.006,
     cellId: sampleCell.toString(),
     cellKey: newCellKey,
     version: 0,
@@ -286,7 +315,10 @@ async function runLiveRedisClusterTests() {
 
   // Confirm driver was removed from spatial cell set
   const cellMembers = await cluster.smembers(newCellKey);
-  assert.ok(!cellMembers.includes('drv_live_100'), 'Driver must not remain in cell set after offline removal');
+  assert.ok(
+    !cellMembers.includes('drv_live_100'),
+    'Driver must not remain in cell set after offline removal'
+  );
   console.log('  ✓ Driver removed from spatial cell set. Set size:', cellMembers.length);
 
   // Attempt delayed GPS ping with version 9 (less than tombstone version 10)
@@ -294,7 +326,7 @@ async function runLiveRedisClusterTests() {
     driverId: 'drv_live_100',
     cityId: 'nyc',
     lat: 40.7128,
-    lng: -74.0060,
+    lng: -74.006,
     cellId: sampleCell.toString(),
     version: 9,
   });
@@ -308,13 +340,17 @@ async function runLiveRedisClusterTests() {
     60,
     resurrectPayload
   );
-  assert.strictEqual(resurrectRes, 0, 'Delayed GPS packet version 9 must NOT resurrect tombstoned driver');
+  assert.strictEqual(
+    resurrectRes,
+    0,
+    'Delayed GPS packet version 9 must NOT resurrect tombstoned driver'
+  );
   console.log('  ✓ Delayed GPS packet (v9 < v10 tombstone) rejected. Resurrection prevented.');
 
   // TEST 6: High-Density Hotspot Latency Profiling
   console.log('\n▶ Test 6: High-Density Hotspot Latency Profiling (1,000 Live Updates)');
   const runId = Date.now();
-  const hotspotCell = TriHex.latLngToCell(40.7580, -73.9855, 7); // Times Square hotspot
+  const hotspotCell = TriHex.latLngToCell(40.758, -73.9855, 7); // Times Square hotspot
   const hotspotCellKey = formatCellKey('nyc', hotspotCell);
   // Clear any residual keys from previous test runs
   await cluster.del(hotspotCellKey);
@@ -326,7 +362,7 @@ async function runLiveRedisClusterTests() {
     const pLoad = JSON.stringify({
       driverId,
       cityId: 'nyc',
-      lat: 40.7580 + (Math.random() - 0.5) * 0.01,
+      lat: 40.758 + (Math.random() - 0.5) * 0.01,
       lng: -73.9855 + (Math.random() - 0.5) * 0.01,
       cellId: hotspotCell.toString(),
       version: 1,
@@ -390,7 +426,11 @@ async function runLiveRedisClusterTests() {
 
   const ingestElapsed = performance.now() - ingestStart;
   const extremeCount = await cluster.scard(extremeCellKey);
-  assert.strictEqual(extremeCount, TOTAL_HOTSPOT_DRIVERS, 'All 5,000 drivers must be in extreme hotspot set');
+  assert.strictEqual(
+    extremeCount,
+    TOTAL_HOTSPOT_DRIVERS,
+    'All 5,000 drivers must be in extreme hotspot set'
+  );
 
   // Benchmark Bounded Retrieval (SRANDMEMBER 250)
   const boundedLatencies: number[] = [];
@@ -410,13 +450,19 @@ async function runLiveRedisClusterTests() {
   ald.disable();
   const maxLagMs = ald.max / 1e6;
 
-  console.log(`  ✓ Successfully ingested ${TOTAL_HOTSPOT_DRIVERS} drivers into single cell in ${ingestElapsed.toFixed(0)} ms (${((TOTAL_HOTSPOT_DRIVERS / ingestElapsed) * 1000).toFixed(0)} updates/sec).`);
-  console.log(`  ✓ Bounded Candidate Retrieval (SRANDMEMBER limit=250) across 5,000-driver hotspot:`);
+  console.log(
+    `  ✓ Successfully ingested ${TOTAL_HOTSPOT_DRIVERS} drivers into single cell in ${ingestElapsed.toFixed(0)} ms (${((TOTAL_HOTSPOT_DRIVERS / ingestElapsed) * 1000).toFixed(0)} updates/sec).`
+  );
+  console.log(
+    `  ✓ Bounded Candidate Retrieval (SRANDMEMBER limit=250) across 5,000-driver hotspot:`
+  );
   console.log(`    - p50:   ${bp50.toFixed(2)} ms`);
   console.log(`    - p95:   ${bp95.toFixed(2)} ms`);
   console.log(`    - p99:   ${bp99.toFixed(2)} ms`);
   console.log(`    - p99.9: ${bp999.toFixed(2)} ms`);
-  console.log(`    - Max Event-Loop Lag: ${maxLagMs.toFixed(2)} ms (Bounded memory, zero runaway latency)`);
+  console.log(
+    `    - Max Event-Loop Lag: ${maxLagMs.toFixed(2)} ms (Bounded memory, zero runaway latency)`
+  );
 
   // Clean up
   await cluster.quit();

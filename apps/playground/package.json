@@ -1,0 +1,24 @@
+{
+  "name": "@trihex/playground",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Interactive TriHex DGGS explorer powered by MapLibre GL (Globe & Mercator) and @trihex/deckgl",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node -e \"console.log('No unit tests in apps/playground (verified via typecheck + vite build)')\""
+  },
+  "dependencies": {
+    "@deck.gl/core": "^9.1.0",
+    "@deck.gl/layers": "^9.1.0",
+    "@deck.gl/mapbox": "^9.1.0",
+    "@trihex/deckgl": "^0.1.0",
+    "maplibre-gl": "^5.0.0",
+    "trihex": "^1.0.0"
+  },
+  "devDependencies": {
+    "vite": "^6.0.0"
+  }
+}

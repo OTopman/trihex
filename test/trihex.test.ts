@@ -1,9 +1,10 @@
+import './setup';
 import { TriHex } from '../src/index';
 
 function assert(condition: boolean, message: string) {
   if (!condition) {
     console.error(`❌ Assertion Failed: ${message}`);
-    process.exit(1);
+    throw new Error(`Assertion Failed: ${message}`);
   }
 }
 
@@ -65,8 +66,12 @@ function runTests() {
   // Verify cellToParent bit-shift
   const rollUpParent = TriHex.cellToParent(directChild, parentRes);
   assert(rollUpParent === parentCell, 'Parent roll-up must match original parent');
-  console.log(`  ✓ Exact 1:4 nesting verified: 1 parent has ${expectedChildCount} contiguous child cells`);
-  console.log(`  ✓ SQL Range Query: WHERE cell BETWEEN 0x${range.start.toString(16)} AND 0x${range.end.toString(16)}`);
+  console.log(
+    `  ✓ Exact 1:4 nesting verified: 1 parent has ${expectedChildCount} contiguous child cells`
+  );
+  console.log(
+    `  ✓ SQL Range Query: WHERE cell BETWEEN 0x${range.start.toString(16)} AND 0x${range.end.toString(16)}`
+  );
 
   // 4. Triangular edge neighbours
   console.log('\n▶ Test 4: Triangular Edge Adjacency');
@@ -79,7 +84,9 @@ function runTests() {
   assert(diskR1.length === 4, `Expected 4 cells in edge disk(1), got ${diskR1.length}`);
   const diskR2 = TriHex.cellDisk(cellRes9, 2);
   assert(diskR2.length === 10, `Expected 10 cells in edge disk(2), got ${diskR2.length}`);
-  console.log(`  ✓ Triangular edge disk(1) = ${diskR1.length} cells, disk(2) = ${diskR2.length} cells`);
+  console.log(
+    `  ✓ Triangular edge disk(1) = ${diskR1.length} cells, disk(2) = ${diskR2.length} cells`
+  );
 
   // 5. Network Topology & Partition Cluster Embedding
   console.log('\n▶ Test 5: Road Network Topology Cluster Embedding');
@@ -91,10 +98,16 @@ function runTests() {
 
   assert(TriHex.getTopologyCluster(cellIsland) === islandCluster, 'Cluster ID must roundtrip');
   assert(TriHex.getTopologyCluster(cellMainland) === mainlandCluster, 'Cluster ID must roundtrip');
-  assert(!TriHex.isSameCluster(cellIsland, cellMainland), 'Cells across barrier must have different clusters');
+  assert(
+    !TriHex.isSameCluster(cellIsland, cellMainland),
+    'Cells across barrier must have different clusters'
+  );
 
   const effDistDifferentCluster = TriHex.effectiveDistance(cellIsland, cellMainland);
-  const effDistSameCluster = TriHex.effectiveDistance(cellIsland, TriHex.withTopologyCluster(neighbors[0], islandCluster));
+  const effDistSameCluster = TriHex.effectiveDistance(
+    cellIsland,
+    TriHex.withTopologyCluster(neighbors[0], islandCluster)
+  );
 
   assert(
     effDistDifferentCluster > effDistSameCluster,
@@ -107,4 +120,8 @@ function runTests() {
   console.log('\n🎉 ALL TRIHEX UNIT TESTS PASSED SUCCESSFULLY!\n');
 }
 
-runTests();
+describe('TriHex Core Unit Tests', () => {
+  it('passes all core unit tests', () => {
+    runTests();
+  });
+});

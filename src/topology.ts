@@ -95,7 +95,12 @@ export class VersionedRoadGraph implements RoadTopology {
     return edgeId;
   }
 
-  public setEdgeClosure(fromNodeId: string, toNodeId: string, isClosed: boolean, newVersion?: string): void {
+  public setEdgeClosure(
+    fromNodeId: string,
+    toNodeId: string,
+    isClosed: boolean,
+    newVersion?: string
+  ): void {
     const edgeId = `${fromNodeId}->${toNodeId}`;
     const edge = this.edges.get(edgeId);
     if (edge) {

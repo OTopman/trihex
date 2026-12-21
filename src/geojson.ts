@@ -1,8 +1,12 @@
 import { getHexDual } from './hex-dual';
 import { cellToString } from './serialization';
+import { cellsToMultiPolygon, cellsToMultiPolygonFeature } from './spatial-union';
 import { cellToBoundary, unpackTriHexId } from './triangle-quadtree';
-import { TriHexId } from './types';
+import { GeoJSONMultiPolygonGeometry, TriHexId } from './types';
 import { validateCellId } from './validation';
+
+export { cellsToMultiPolygon, cellsToMultiPolygonFeature };
+export type { GeoJSONMultiPolygonGeometry };
 
 export interface GeoJSONPolygonGeometry {
   type: 'Polygon';
@@ -35,7 +39,9 @@ export interface CellFeatureProperties {
  * Converts a triangular TriHex cell into a standard RFC 7946 GeoJSON Feature<Polygon>.
  * Coordinates are formatted as [longitude, latitude] in closed rings.
  */
-export function cellToGeoJSON(id: TriHexId): GeoJSONFeature<GeoJSONPolygonGeometry, CellFeatureProperties> {
+export function cellToGeoJSON(
+  id: TriHexId
+): GeoJSONFeature<GeoJSONPolygonGeometry, CellFeatureProperties> {
   validateCellId(id);
   const boundary = cellToBoundary(id);
   const unpacked = unpackTriHexId(id);
@@ -66,7 +72,9 @@ export function cellToGeoJSON(id: TriHexId): GeoJSONFeature<GeoJSONPolygonGeomet
  * Converts the spherical Voronoi dual cell (hexagon or pentagon) into an RFC 7946 GeoJSON Feature<Polygon>.
  * The polygon boundary consists of the true spherical circumcenters (6 for hexagons, 5 for pentagons).
  */
-export function hexDualToGeoJSON(id: TriHexId): GeoJSONFeature<GeoJSONPolygonGeometry, CellFeatureProperties> {
+export function hexDualToGeoJSON(
+  id: TriHexId
+): GeoJSONFeature<GeoJSONPolygonGeometry, CellFeatureProperties> {
   validateCellId(id);
   const dual = getHexDual(id);
   const unpacked = unpackTriHexId(id);
@@ -104,9 +112,7 @@ export function cellsToGeoJSON(
   ids: TriHexId[],
   mode: 'triangle' | 'hexDual' = 'triangle'
 ): GeoJSONFeatureCollection<GeoJSONPolygonGeometry, CellFeatureProperties> {
-  const features = ids.map((id) =>
-    mode === 'hexDual' ? hexDualToGeoJSON(id) : cellToGeoJSON(id)
-  );
+  const features = ids.map((id) => (mode === 'hexDual' ? hexDualToGeoJSON(id) : cellToGeoJSON(id)));
 
   return {
     type: 'FeatureCollection',

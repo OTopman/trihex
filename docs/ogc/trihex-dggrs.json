@@ -1,0 +1,36 @@
+{
+  "id": "trihex",
+  "title": "TriHex Discrete Global Grid Reference System",
+  "description": "63-bit signed-safe icosahedral 1:4 triangular quadtree with a genuine spherical Voronoi hexagonal dual (12 pentagonal Euler singularities).",
+  "uri": "urn:ogc:dggrs:trihex",
+  "uriStatus": "proposed (not officially registered with OGC)",
+  "conformsTo": [
+    "http://www.opengis.net/doc/AS/dggs/2.0",
+    "http://www.opengis.net/spec/ogcapi-dggs-1/1.0/conf/core"
+  ],
+  "dggh": {
+    "basePolyhedron": "regular-icosahedron",
+    "faces": 20,
+    "vertices": 12,
+    "edges": 30,
+    "projection": "radial-gnomonic-unit-sphere",
+    "refinementRatio": 4,
+    "refinementType": "congruent-triangular-quadtree",
+    "minRefinementLevel": 0,
+    "maxRefinementLevel": 15,
+    "primalZoneGeometry": "spherical-triangle",
+    "dualZoneGeometry": "spherical-voronoi-polygon (hexagon degree-6, 12 pentagons degree-5)"
+  },
+  "zirs": {
+    "compactInteger": {
+      "bits": 63,
+      "signedSafe": true,
+      "layout": "bit63=0 | bits58-62=face(0..19) | bits54-57=res(0..15) | bit53=dualFlag | bits0-52=payload"
+    },
+    "textualZoneId": {
+      "primalPattern": "T-{face}-{res}-{mortonHex}",
+      "dualPattern": "H-{face}-{res}-{I}-{J}",
+      "uriTemplate": "urn:ogc:dggrs:trihex:{zoneId}"
+    }
+  }
+}

@@ -7,6 +7,71 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [Unreleased]
+
+### Added
+- **Formal Specification v2, Comparative Benchmarks & Hot-Path Performance (Track 6)**:
+  - Upgraded `SPECIFICATION.md` to v2.0.0 with complete radial gnomonic projection & deterministic seam tie-breaking (`minBary >= -1e-9`), formal proofs (Euler / 12 pentagons, 1:4 B-Tree interval density, `packed64` disjointness), empirical primal/dual area distortion tables, PostgreSQL `glibc` vs V8 1-ULP midpoint note, and §10 packaging model.
+  - `scripts/distortion.ts` (`npm run spec:distortion`) generating `docs/spec/distortion.json` (primal res 0–12, dual res 0–10 incl. pentagon/hexagon area ratios), validated by `test/spec-distortion.test.ts`.
+  - `benchmarks/comparative/run.ts` (`npm run benchmark:comparative`) and `docs/benchmarks.md` — 5-round interleaved head-to-head comparison of TriHex vs H3 (`h3-js 4.5.0`) and S2 (`s2js 1.44.0`) at the area-matched district tier (`benchmarks/comparative/latest.json`).
+  - `docs/compatibility.md` — full entry-point, optional peer, `@trihex/*` workspace package, and Node.js runtime support matrix.
+  - Added `dualCellToLatLng(id)` and zero-allocation typed-array batch APIs `latLngsToCells(Float64Array, res)` and `cellsToLatLngs(BigInt64Array | TriHexId[])` with full validation.
+  - Fixed `cellToLatLng(dualCellId)` so dual Voronoi cell IDs decode to their true vertex center instead of being unpacked as primal Morton codes.
+  - Zero-compromise hot-path optimizations (preserving all 63-bit padding-bit security checks, DoS bounds, and conformance vectors): 32-bit SMI `(hi, lo)` validation & Morton loops, precomputed 20-face icosahedron tables with exact face-cone culling (`min dot = 0.79465`), O(1) enclosing triangle in `latLngToDualCell`, direct 3D interior circumcenter computation in `getHexDualBoundary` (also halving res-12 circumcenter equidistance error from `15.4 µm` to `7.8 µm`), same-face integer lattice walks for `hexRing` and `cellDisk`, provably exact O(1) same-face `gridDistance`, and native `Set<bigint>` / `Map<bigint>` BFS fallbacks (`test/perf-optimizations.test.ts`).
+- **OGC DGGS Compliance & H3/S2 Bridges (Track 5)**:
+  - `src/predicates.ts`: exact integer-only hierarchical predicates (`cellEquals`, `cellContains`, `cellWithin`, `cellIntersects`, `cellTouches`, `cellDisjoint`) and compacted mixed-resolution set predicates (`cellSetsIntersect`, `cellSetContainsCell`, `cellSetContains`).
+  - `src/zone-id.ts` & `docs/ogc/`: textual zone IDs (`T-{face}-{res}-{mortonHex}` / `H-{face}-{res}-{I}-{J}`), proposed `urn:ogc:dggrs:trihex:` URIs, `trihex-dggrs.json`, and Topic 21 conformance checklist.
+  - `trihex/ogc` (`src/ogc/index.ts`): zero-dependency Node-only (`"node"` export condition) OGC API - DGGS reference server (`createOgcServer`).
+  - `trihex/bridges` (`src/bridges/index.ts`): optional-peer (`h3-js ^4`, `s2js`) approximate converters (`resolutionMatch`, `h3ToTriHex`, `triHexToH3`, `s2ToTriHex`, `triHexToS2`).
+- **Space-Time (4D) Indexing (Track 4)**:
+  - `src/spacetime.ts`: `timeBucket` / `bucketStartMs` (8 granularities), 3 explicit schemes (`composite`, `int128`, and tagged 63-bit `packed64` with bits 61–62 = `11` for primal res ≤ 11 and optional `epochOffsetMs`), `spaceTimeRange`, and `formatSpaceTimeRedisKey` (matching `src/dispatch.ts` hash-tag format). `TriHexId` stays strictly spatial.
+  - `src/trajectory.ts`: lossless binary codec (`encodeTrajectory`, `compressRuns`, `decodeTrajectory`) combining RLE dwell times, bit-packed neighbor chain codes (2 bits primal / 3 bits dual + escape codes for signal gaps), and LEB128 varint timestamp deltas.
+  - `src/corridor.ts`: `routeCorridor`, `checkCorridorStatus` (`ON_ROUTE` | `OFF_ROUTE` | `EARLY` | `LATE`), and `isInCorridor` with geodesic ETA interpolation and `bufferK` ring expansion.
+  - Added integration guide `docs/integrations/spacetime.md` and `test/trihex-spacetime.test.ts`.
+- **Visualization & GPU Tooling (Track 3)**:
+  - **`@trihex/deckgl` (`packages/deckgl/`)**: binary-attribute `TriHexLayer` (`SolidPolygonLayer` with flat `Float64Array`/`Uint32Array` buffers, zero GeoJSON allocation), antimeridian-safe longitude unwrapping, O(1) `BoundaryLRUCache`, and optional Web Worker entry point (`@trihex/deckgl/worker`).
+  - **`@trihex/tiles` (`packages/tiles/`)**: `trihex-tiles` CLI with dynamic MVT server (`node:http` + `geojson-vt` + `vt-pbf` + TileJSON 3.0.0), zoom-to-resolution helper (`resolutionForZoom`), and static GeoJSONL exporter with `tippecanoe` `.pmtiles` command.
+  - **`apps/playground/`**: private Vite + plain TypeScript + MapLibre GL (native Globe & Mercator) + `@trihex/deckgl` interactive explorer with 5 panels (Grid Explorer, 12-Pentagon Singularities Tour, Polyfill & Dissolve, Routing, and CSV Spatial Analytics), plus `.github/workflows/pages.yml` for GitHub Pages deployment. Legacy `visualizer/` kept until Pages is verified live.
+- **Spatial Analytics & Graph Algorithms (Track 2)**:
+  - `connectedComponents` (union-find with path compression + rank, deterministic sorting by ID or size).
+  - `latticeDBSCAN` (k-disk neighborhood clustering with per-cell weight aggregation, no $O(N^2)$ distance matrix).
+  - `smoothCellValues` (`gaussian`, `uniform`, and `idw` kernels with mass-conserving normalization, including around degree-5 pentagons, and optional meter-scaled sigma).
+  - `cellsToConvexHull` (gnomonic tangent-plane projection + 2D monotone chain returning CCW RFC 7946 `Polygon` for sub-hemispherical sets).
+  - `rasterToCells` and `zonalStats` against a dependency-free synchronous `RasterSource` interface (pixel-to-cell aggregation + cell-center fallback + `maxPixels` DoS guard).
+  - Optional-peer `trihex/raster` entry point (`fromGeoTIFF`, `fromCOG`) using optional peer dependency `geotiff` (`^2.0.0`); core `dependencies` remains empty (`{}`).
+- **Database & SQL Ecosystem (Track 1)**:
+  - **PostgreSQL (`sql/postgres/`)**: pure SQL Layer A (accessors, validation, parent, dense `int8range` bounds, hex strings), PL/pgSQL Layer B (`latLngToCell`, `cellToLatLng`, `cellToBoundary`, `getCellNeighbors`, `cellDisk`, `cellArea`, `cellPerimeter` with constants generated from `src/constants.ts`), optional PostGIS wrappers (`trihex_postgis.sql`), extension files (`trihex.control`, `trihex--1.0.0.sql`), `docker-compose.postgres.yml`, and live conformance tests (`npm run test:integration:postgres`).
+  - **BigQuery & Snowflake (`sql/cloud/`)**: build-time IIFE JS UDF bundle (`trihex.udf.js`) with hex-string wrappers, BigQuery & Snowflake DDL scripts, and sandboxed V8 VM conformance test.
+  - **DuckDB & ClickHouse (`sql/duckdb/`, `sql/clickhouse/`)**: Layer A SQL macros/UDFs, zero-dependency ClickHouse executable UDF (`trihex-udf.mjs`) + XML manifest (tested against golden vectors), and DuckDB Node-API recipe.
+  - **Apache Arrow & GeoParquet (`packages/arrow/`, `@trihex/arrow`)**: activates npm workspaces for the first scoped package, defining the `trihex.cell` extension type, zero-copy `BigInt64Array` buffer helpers, IPC round-trip tests, and GeoParquet metadata convention.
+  - Integration guides under `docs/integrations/` (`postgresql.md`, `cloud-sql.md`, `duckdb.md`, `clickhouse.md`, `arrow-geoparquet.md`).
+- **Bounds, Centroids & Typed-Array Helpers (`src/bounds.ts`)**:
+  - `cellToBBox` and `cellsToBBox` producing RFC 7946 §5.2 `[minLng, minLat, maxLng, maxLat]` boxes with great-circle arc latitude bulge, antimeridian wrapping (`minLng > maxLng`), and pole containment (`[-180, 180]`).
+  - `cellsToCentroid` computing the area-weighted (or custom-weighted) 3D unit-sphere centroid.
+  - `bboxToCells` covering normal and antimeridian-wrapping bounding boxes with densified parallels.
+  - `cellsToBigInt64Array` and `bigInt64ArrayToCells` for validated conversion to/from `BigInt64Array`.
+- **Golden Conformance Vectors (`conformance/`)**:
+  - Deterministic seeded generator (`npm run conformance:generate`) producing 7 JSONL vector suites verified by `conformance/manifest.json` sha256 checksums and `test/conformance.test.ts`.
+  - Normative tolerances documented in `conformance/README.md`.
+- **Distribution Integrity & Smoke Testing**:
+  - `test/distribution/exports.test.ts` (`npm run test:dist`) checking exports map consistency, CJS/ESM parity, shared module singletons, dependency isolation, and empty `dependencies`.
+  - `scripts/pack-smoke.cjs` (`npm run test:pack`) verifying packed tarball contents and running CJS/ESM consumer checks with a dependency-free tar reader (Node >= 18).
+- **CI Runtime Compatibility Matrix**:
+  - Tests, lint, format checks, and distribution checks now run on Node 22.x and 24.x (matching Vitest and ESLint requirements).
+  - Separate `runtime-compat` job verifies the packed tarball on Node 18.x and 20.x.
+
+### Fixed
+- **Stale ESM Build & Overwritten CJS Output**: Replaced the inline `build` command with `scripts/build.cjs` + `scripts/entry-points.cjs`, cleaning `dist/` before each build so `dist/esm/` includes all Phase 1–3 APIs and `dist/` CJS matches its `.d.ts` layout.
+- **Duplicate `defaultTopologyRegistry` Across Entry Points**: Enabled esbuild ESM code splitting and kept CJS per-module `tsc` output so `trihex` and `trihex/dispatch` share a single `defaultTopologyRegistry` instance.
+- **CI Tooling Version Mismatch**: Updated `.github/workflows/ci.yml` and `.github/workflows/release.yml` to run tooling on Node 22/24 while keeping runtime compatibility verified on Node 18/20.
+
+### Changed
+- Optimized `getHexNeighbors` in `src/hex-dual.ts` with a fast path that skips spherical circumcenter computation and cyclic boundary ordering, preserving identical neighbor IDs and order.
+- `dist/` is now listed in `.gitignore` and built in CI and at release instead of being committed.
+- Extracted shared internal spherical-geometry helpers from `src/spatial-union.ts` into `src/spherical.ts` (not publicly re-exported).
+
+---
+
 ## [1.0.0] - 2026-09-19
 
 ### Added

@@ -1,7 +1,8 @@
 # TriHex Discrete Global Spatial Index Specification
 
-**Version:** 1.0.0 (Production Remediation)  
-**Classification:** Technical Specification & Mathematical Architecture
+**Version:** 2.0.0  
+**Classification:** Technical Specification & Mathematical Architecture  
+**Companion Documents:** [Ecosystem Compatibility](docs/compatibility.md) · [Comparative Benchmarks](docs/benchmarks.md) · [Distortion Data](docs/spec/distortion.json) · [OGC Conformance](docs/ogc/conformance.md) · [Space-Time Indexing](docs/integrations/spacetime.md)
 
 ---
 
@@ -29,14 +30,17 @@ v_8 &= (B, 0, -A), & v_9 &= (B, 0, A), & v_{10} &= (-B, 0, -A), & v_{11} &= (-B,
 
 The 20 faces are arranged with outward counter-clockwise winding. Each of the 30 edges is shared between exactly two faces with reversed vertex orientation ($v_a \to v_b$ on $F_1 \iff v_b \to v_a$ on $F_2$), enabling $O(1)$ topological seam transitions.
 
-### 2.2 Forward & Inverse Radial Gnomonic Projection
+### 2.2 Forward & Inverse Radial Gnomonic Projection & Seam Tie-Breaking
 A geographic coordinate $(\text{lat}, \text{lng})$ is converted to a 3D unit vector $P = (\cos\phi\cos\lambda, \cos\phi\sin\lambda, \sin\phi)$.
 
-The ray from the origin through $P$ intersects the face plane with normal $N_f$ and centroid $C_f$ at:
-$$Q = \frac{P \cdot C_f}{P \cdot N_f} P$$
-
-Within face $f$ with vertices $(v_0, v_1, v_2)$, point $Q$ has unique barycentric coordinates $(u, v, w)$ such that:
-$$Q = w v_0 + u v_1 + v v_2, \quad u + v + w = 1$$
+For each icosahedron face $f \in [0, 19]$ with outward unit normal $N_f$ and vertices $(v_0, v_1, v_2)$:
+1. **Back-face culling:** Skip faces where $P \cdot N_f \le 0.05$.
+2. **Ray-plane intersection:** Because $v_0$ lies on the face plane, $d = v_0 \cdot N_f = C_f \cdot N_f$, and the radial ray intersects the face plane at:
+   $$Q = \frac{v_0 \cdot N_f}{P \cdot N_f} P$$
+3. **Barycentric solve (Gram matrix):** Let $e_1 = v_1 - v_0$, $e_2 = v_2 - v_0$, and $q_p = Q - v_0$. Define $d_{00} = e_1 \cdot e_1$, $d_{01} = e_1 \cdot e_2$, $d_{11} = e_2 \cdot e_2$, $d_{20} = q_p \cdot e_1$, $d_{21} = q_p \cdot e_2$, and $\Delta = d_{00} d_{11} - d_{01}^2$. For $|\Delta| \ge 10^{-12}$:
+   $$u = \frac{d_{11} d_{20} - d_{01} d_{21}}{\Delta}, \quad v = \frac{d_{00} d_{21} - d_{01} d_{20}}{\Delta}, \quad w = 1 - u - v$$
+   such that $Q = w v_0 + u v_1 + v v_2$.
+4. **Deterministic seam tie-breaking (`minBary >= -1e-9`):** Faces are scanned in ascending order $f = 0, 1, \dots, 19$. The **first (lowest-index)** face satisfying $\min(u, v, w) \ge -10^{-9}$ is selected, with $(u, v)$ clamped to $[0, 1]$ and renormalized by $u + v$ if $u + v > 1$. This gives a canonical, repeatable assignment along all 30 shared edges and 12 vertices. If no face satisfies the threshold due to extreme rounding, the implementation selects the face maximizing $\min(u, v, w)$ (again clamped and renormalized).
 
 The inverse projection maps barycentric coordinates $(u, v)$ back to the unit sphere:
 $$P = \frac{w v_0 + u v_1 + v v_2}{\|w v_0 + u v_1 + v v_2\|}$$
@@ -71,6 +75,26 @@ The DGGS distinguishes between **projection numerical precision** ($< 0.0006\tex
 | 13 | 1,342,177,280 | 380,033 m² | 854.5 m | 493.3 m | 567.3 m |
 | 14 | 5,368,709,120 | 95,008 m² | 427.2 m | 246.7 m | 283.7 m |
 | 15 | 21,474,836,480 | 23,752 m² | 213.6 m | 123.3 m | 141.8 m |
+
+### Empirical Primal Area Distortion
+
+Generated deterministically by `npm run spec:distortion` (source data: [docs/spec/distortion.json](docs/spec/distortion.json)). Resolutions 0–4 are enumerated exhaustively; resolutions 5–12 use a seeded stratified global sample of 5,000 cells per level.
+
+| Res | Scope | Global Cells | Min Area (km²) | Max Area (km²) | Mean Area (km²) | Max/Min | CV (%) |
+| :-- | :-- | --: | --: | --: | --: | --: | --: |
+| 0 | exhaustive | 20 | 2.5503e+7 | 2.5503e+7 | 2.5503e+7 | 1.000 | 0.00% |
+| 1 | exhaustive | 80 | 6.0677e+6 | 7.3002e+6 | 6.3758e+6 | 1.203 | 8.37% |
+| 2 | exhaustive | 320 | 1.2510e+6 | 1.8974e+6 | 1.5940e+6 | 1.517 | 12.01% |
+| 3 | exhaustive | 1,280 | 2.7612e+5 | 4.7917e+5 | 3.9849e+5 | 1.735 | 13.01% |
+| 4 | exhaustive | 5,120 | 64,587 | 1.2010e+5 | 99,622 | 1.859 | 13.26% |
+| 5 | sample (5,000) | 20,480 | 15,607 | 30,044 | 25,302 | 1.925 | 12.75% |
+| 6 | sample (5,000) | 81,920 | 3,835.4 | 7,512.2 | 6,332.2 | 1.959 | 12.31% |
+| 7 | sample (5,000) | 327,680 | 971.25 | 1,878.1 | 1,586.5 | 1.934 | 12.46% |
+| 8 | sample (5,000) | 1,310,720 | 237.66 | 469.51 | 396.46 | 1.976 | 12.50% |
+| 9 | sample (5,000) | 5,242,880 | 59.990 | 117.38 | 99.155 | 1.957 | 12.23% |
+| 10 | sample (5,000) | 20,971,520 | 15.103 | 29.345 | 24.693 | 1.943 | 12.56% |
+| 11 | sample (5,000) | 83,886,080 | 3.7949 | 7.3365 | 6.1818 | 1.933 | 12.54% |
+| 12 | sample (5,000) | 335,544,320 | 0.93059 | 1.8338 | 1.5486 | 1.971 | 12.40% |
 
 ### Hierarchical Morton Coding
 At each subdivision step, an equilateral triangle is partitioned into 4 congruent sub-triangles (3 pointing up, 1 central inverted triangle pointing down) assigned a 2-bit quadrant index:
@@ -122,11 +146,31 @@ Because quadtree Morton codes are contiguous for all descendants of a parent, an
 $$\text{startId} = \text{pack}(f, R_{child}, \text{parentMorton} \ll 2\Delta R)$$
 $$\text{endId} = \text{pack}(f, R_{child}, (\text{parentMorton} \ll 2\Delta R) + 4^{\Delta R} - 1)$$
 
-### Theorem (100% Interval Density)
-The interval $[\text{startId}, \text{endId}]$ contains exactly $4^{\Delta R}$ contiguous cell IDs:
+### Theorem (1:4 Nesting & 100% Interval Density)
+**Proof.** Let a primal cell at resolution $R_p$ have face $f$ and Morton code $m_p \in [0, 4^{R_p} - 1]$. For any target child resolution $R_c = R_p + \Delta R$ ($\Delta R \ge 0$), every descendant is formed by appending $\Delta R$ base-4 quadrant digits $q_1, \dots, q_{\Delta R} \in \{0, 1, 2, 3\}$:
+$$m_c = (m_p \ll 2\Delta R) + \sum_{k=1}^{\Delta R} q_k 4^{\Delta R - k}$$
+The appended suffix bijectively spans every integer in $[0, 4^{\Delta R} - 1]$. Because `pack(f, R_c, m_c)` places $f$, $R_c$, and mode bit $0$ in bits $53..62$ and $m_c$ contiguously in bits $0..29$ (with bits $30..52 = 0$), the map $m_c \mapsto \text{pack}(f, R_c, m_c)$ is strictly order-preserving with stride $1$. Therefore:
 $$\text{endId} - \text{startId} + 1 = 4^{\Delta R}$$
+Every integer in $[\text{startId}, \text{endId}]$ is a valid descendant of the parent cell (zero false positives), and no descendant falls outside the interval (zero false negatives). $\blacksquare$
 
-Every cell in this interval is a descendant of the parent cell, and no non-descendant cell falls within the interval. This guarantees **zero false positives** when executing standard SQL queries:
+### Theorem (Space-Time `packed64` Disjointness)
+`TriHexId` reserves all 63 usable bits purely for space; time is indexed separately via `composite`, `int128`, or tagged 63-bit `packed64` keys (see [docs/integrations/spacetime.md](docs/integrations/spacetime.md)).
+
+**Bit layout (`packed64`):**
+```
+Bit 63:     0 (Sign Guard — SQL BIGINT safe)
+Bits 61–62: 11 (SpaceTimeKey tag)
+Bits 56–60: 5 bits: Face ID (0..19)
+Bits 52–55: 4 bits: Resolution (0..11)
+Bits 30–51: 22 bits: Primal Morton code (up to 2 × 11 = 22 bits)
+Bits 0–29:  30 bits: Unsigned epoch bucket index (0 .. 2^30 − 1)
+```
+
+**Proof of disjointness.** In any valid `TriHexId`, the face ID $f \in [0, 19]$ occupies bits $58..62$. Since $19 = (10011)_2$, no valid `TriHexId` can have both bit $62 = 1$ and bit $61 = 1$. In contrast, every `packed64` `SpaceTimeKey` sets bits $61..62 = (11)_2$ (`TAG_MASK = TAG_VALUE = 0x3n << 61n`), which would imply $f \ge (11000)_2 = 24 > 19$ if interpreted as a `TriHexId`. Thus the two 63-bit integer domains are strictly disjoint across all 20 faces while remaining non-negative signed 64-bit integers. $\blacksquare$
+
+Note: Using bit $62$ alone would collide with faces $16..19$ (`10000`–`10011`), which is why both bits $61$ and $62$ are required.
+
+This guarantees **zero false positives** when executing standard SQL queries:
 
 ```sql
 SELECT * FROM driver_locations WHERE cell_id BETWEEN :startId AND :endId;
@@ -136,26 +180,41 @@ SELECT * FROM driver_locations WHERE cell_id BETWEEN :startId AND :endId;
 
 ## 6. Genuine Spherical Voronoi Dual
 
-### 6.1 Duality & Euler Characteristic
+### 6.1 Duality, Euler Characteristic & Proof of 12 Pentagons
 In Delaunay-Voronoi spherical duality:
 - Primal mesh faces (triangles) $\leftrightarrow$ Dual mesh vertices (spherical circumcenters).
 - Primal mesh vertices $\leftrightarrow$ Dual mesh faces (Voronoi cells).
 - Primal mesh edges $\leftrightarrow$ Dual mesh edges (perpendicular bisectors).
 
-On a closed spherical surface with genus 0, the Euler characteristic is:
-$$V - E + F = 2$$
+**Theorem (Counts & Singularity Invariance).** On a closed genus-0 sphere, Euler's formula states $V - E + F = 2$. At base resolution $R = 0$ (the regular icosahedron), $F_0 = 20$, $E_0 = 30$, and $V_0 = 12$ (every vertex has degree $5$).
 
-At resolution $R$:
-- Primal triangles: $F_p = 20 \cdot 4^R$.
-- Primal edges: $E_p = 30 \cdot 4^R$.
-- Primal vertices: $V_p = 10 \cdot 4^R + 2$.
+Each 1:4 subdivision step splits every triangle into $4$ sub-triangles and bisects every edge into $2$ half-edges, introducing one new interior midpoint vertex per old edge:
+- $F_p(R) = 20 \cdot 4^R$
+- $E_p(R) = 2 E_p(R - 1) + 3 F_p(R - 1) = 30 \cdot 4^R$ (by induction: $2 \cdot 30 \cdot 4^{R-1} + 3 \cdot 20 \cdot 4^{R-1} = 120 \cdot 4^{R-1} = 30 \cdot 4^R$)
+- $V_p(R) = 2 + E_p(R) - F_p(R) = 10 \cdot 4^R + 2$
 
-By duality, the number of Voronoi dual cells $F_d$ equals the number of primal vertices $V_p$:
-$$F_d = 10 \cdot 4^R + 2$$
+Every newly inserted edge-midpoint vertex is shared by $2$ original triangles, each contributing $3$ incident half-edges after subdivision, so its degree is strictly $6$. Existing vertices retain their degree because each incident triangle simply shrinks into a corner child sharing the same vertex angle. By induction, at every resolution $R \ge 0$:
+- Exactly **12 vertices** have degree $5$ (the original icosahedral corners) $\implies$ **12 pentagonal dual cells**.
+- Exactly $V_p(R) - 12 = 10 \cdot 4^R - 10$ **vertices** have degree $6$ $\implies$ **$10 \cdot 4^R - 10$ hexagonal dual cells**.
+- Total Voronoi dual cells: $F_d(R) = V_p(R) = 10 \cdot 4^R + 2$. $\blacksquare$
 
-At every resolution $R$:
-- Exactly **12 vertices** have degree 5 (the original icosahedral corners where 5 triangles meet). Their Voronoi dual cells are exact **PENTAGONS**.
-- Exactly $10 \cdot 4^R - 10$ **vertices** have degree 6 (where 6 triangles meet). Their Voronoi dual cells are exact **HEXAGONS**.
+### Empirical Dual Voronoi Area Distortion
+
+Generated deterministically by `npm run spec:distortion` (source data: [docs/spec/distortion.json](docs/spec/distortion.json)). Resolutions 0–3 are enumerated exhaustively; resolutions 4–10 sample 2,000 random global cells plus all 12 pentagons (2,012 total). The asymptotic pentagon-to-hexagon mean area ratio converges to $\approx 0.570$, and the max/min area ratio stabilizes around $2.08$.
+
+| Res | Scope | Global Cells | Min Area (km²) | Max Area (km²) | Mean Area (km²) | Max/Min | CV (%) | Pent/Hex |
+| :-- | :-- | --: | --: | --: | --: | --: | --: | --: |
+| 0 | exhaustive | 12 | 4.2505e+7 | 4.2505e+7 | 4.2505e+7 | 1.000 | 0.00% | — |
+| 1 | exhaustive | 42 | 1.1115e+7 | 1.2556e+7 | 1.2144e+7 | 1.130 | 5.36% | 0.885 |
+| 2 | exhaustive | 162 | 2.3675e+6 | 3.4086e+6 | 3.1486e+6 | 1.440 | 9.72% | 0.737 |
+| 3 | exhaustive | 642 | 5.2627e+5 | 9.3107e+5 | 7.9450e+5 | 1.769 | 12.18% | 0.658 |
+| 4 | sample (2,012) | 2,562 | 1.2329e+5 | 2.3844e+5 | 2.0126e+5 | 1.934 | 12.86% | 0.610 |
+| 5 | sample (2,012) | 10,242 | 29,803 | 59,977 | 50,622 | 2.012 | 12.81% | 0.587 |
+| 6 | sample (2,012) | 40,962 | 7,324.7 | 15,017 | 12,726 | 2.050 | 12.56% | 0.574 |
+| 7 | sample (2,012) | 163,842 | 1,815.5 | 3,755.8 | 3,170.8 | 2.069 | 12.74% | 0.571 |
+| 8 | sample (2,012) | 655,362 | 451.93 | 938.59 | 787.49 | 2.077 | 13.33% | 0.572 |
+| 9 | sample (2,012) | 2,621,442 | 112.74 | 234.63 | 197.16 | 2.081 | 12.87% | 0.570 |
+| 10 | sample (2,012) | 10,485,762 | 28.154 | 58.686 | 49.295 | 2.084 | 12.90% | 0.570 |
 
 ### 6.2 Circumcenter Boundary & Shared Dual Edges
 For any primal vertex $V$, the boundary of its Voronoi dual cell is formed by the spherical circumcenters of the primal triangles meeting at $V$.
@@ -263,4 +322,35 @@ The core library package (`package.json`) enforces strictly zero external runtim
 ```
 
 All trigonometric projections, icosahedron polyhedral topology, barycentric coordinates, hierarchical Morton quadtree indexing, 63-bit integer packing, spherical circumcenter Voronoi duality, and spatial adjacency calculations are implemented in pure TypeScript using native IEEE 754 floating-point mathematics and native 64-bit integer bitwise operations.
+
+---
+
+## 9. Conformance
+
+Alternative implementations (SQL functions, GPU shaders, and ports to other languages) are verified against the deterministic golden test vectors in `conformance/vectors/*.jsonl`. File integrity is tracked in `conformance/manifest.json` (sha256 checksums and line counts), and normative tolerances are specified in `conformance/README.md`:
+
+- **Exact match:** cell IDs, parents, children ranges, neighbors, grid distances, and `isPentagon`.
+- **Coordinates (centers, boundary vertices):** $|\Delta| \le 10^{-9}$ degrees (with $\pm 180^\circ$ longitude equivalence and longitude ignored at the poles).
+- **Areas and perimeters:** relative error $\le 10^{-9}$.
+
+### Cross-Runtime Floating-Point Note (PostgreSQL `glibc` vs Node.js V8)
+When verified live against `postgis/postgis:16-3.4` (`test/integration/postgres.conformance.test.ts`), the pure PL/pgSQL port matches **12,000 / 12,000** untagged global coordinates bit-for-bit. Exactly **3 edge-midpoint special vectors** (`edge:12:t:0.5`, `edge:18:t:0.5:perp:-1e-10`, `edge:26:t:0.5`, across 15 resolutions = 45 records) differ by 1 ULP in `sin`/`cos` between `glibc` and V8, causing them to straddle the `minBary >= -1e-9` seam boundary onto the adjacent face. Area and perimeter match within relative error $\le 10^{-9}$ for $R \le 12$ and $< 5 \times 10^{-8}$ for $R \ge 13$. Alternative runtimes using IEEE 754 `libm` should expect this 1-ULP seam behavior on synthetic exact-midpoint vectors.
+
+---
+
+## 10. Packaging Model & Ecosystem Compatibility
+
+TriHex uses a **combined packaging strategy** that keeps the core `trihex` package at zero runtime dependencies (`dependencies: {}`):
+
+1. **Subpath entry points** inside `trihex` for stable, zero-dependency, or optional-peer add-ons:
+   - `trihex` (`.`): core DGGS, bounds, analytics, space-time, predicates, zone IDs.
+   - `trihex/dispatch`: mobility dispatch engine and Redis Lua helpers (shares the single `defaultTopologyRegistry` instance with `.`).
+   - `trihex/raster`: GeoTIFF / COG loader (optional peer: `geotiff ^2.0.0`).
+   - `trihex/ogc`: Node-only (`"node"` export condition) OGC API - DGGS reference server (`node:http`).
+   - `trihex/bridges`: approximate H3/S2 converters (optional peers: `h3-js ^4.0.0`, `s2js >=1.0.0`).
+   - `trihex/sql/*`: static SQL assets for PostgreSQL/PostGIS, BigQuery/Snowflake, DuckDB, and ClickHouse.
+2. **Scoped `@trihex/*` workspace packages** for integrations with internal runtime dependencies or fast-moving peer ecosystems: `@trihex/arrow`, `@trihex/deckgl`, `@trihex/tiles`, and private `@trihex/playground`.
+
+See [docs/compatibility.md](docs/compatibility.md) for the complete version and runtime support matrix, and [docs/benchmarks.md](docs/benchmarks.md) for head-to-head comparative benchmarks against H3 and S2.
+
 

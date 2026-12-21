@@ -37,7 +37,7 @@ export interface HexDual {
 
 export interface EffectiveDistanceParams {
   alpha?: number; // Weight for geographic geodesic distance
-  beta?: number;  // Weight for network routing / travel time cost
+  beta?: number; // Weight for network routing / travel time cost
   barrierPenaltyMeters?: number; // Penalty in meters for crossing partition barriers
 }
 
@@ -111,3 +111,47 @@ export const EDGE_BIT_LAYOUT = {
   ORIGIN_MASK: ~((1n << 52n) | (0x7n << 49n)) & BIT_LAYOUT.MAX_SIGNED_INT64,
 } as const;
 
+/**
+ * Options for discrete grid traversal and shortest path search algorithms.
+ */
+export interface GridDistanceOptions {
+  /** Maximum number of grid hops to explore before aborting. Default is 500. */
+  maxHops?: number;
+}
+
+/**
+ * Standard RFC 7946 GeoJSON MultiPolygon geometry representation.
+ */
+export interface GeoJSONMultiPolygonGeometry {
+  type: 'MultiPolygon';
+  coordinates: [number, number][][][];
+}
+
+/**
+ * Supported units of measurement for area calculations on the spherical DGGS.
+ */
+export type AreaUnit = 'm2' | 'km2' | 'rads2';
+
+/**
+ * Supported units of measurement for linear length / distance calculations.
+ */
+export type LengthUnit = 'm' | 'km';
+
+/**
+ * Geographic bounding box following RFC 7946 §5.2: `[minLng, minLat, maxLng, maxLat]`.
+ *
+ * When a box crosses the antimeridian (±180°), `minLng > maxLng` (the box covers
+ * `[minLng, 180] ∪ [-180, maxLng]`).
+ */
+export type BBox = [minLng: number, minLat: number, maxLng: number, maxLat: number];
+
+/**
+ * Options for weighted spherical centroid calculation.
+ */
+export interface CellsToCentroidOptions {
+  /**
+   * Optional non-negative weights per cell (Map keyed by TriHexId or array aligned
+   * with `cells`). Defaults to each cell's spherical area (`cellArea(id, 'rads2')`).
+   */
+  weights?: Map<TriHexId, number> | number[];
+}

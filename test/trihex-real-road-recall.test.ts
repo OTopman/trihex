@@ -1,7 +1,4 @@
-import {
-  evaluateCandidateRecall,
-  RecallMetrics,
-} from '../src/candidate-recall';
+import { evaluateCandidateRecall, RecallMetrics } from '../src/candidate-recall';
 import { DriverPosition } from '../src/dispatch';
 import { TriHex } from '../src/index';
 import { VersionedRoadGraph } from '../src/topology';
@@ -62,21 +59,21 @@ function buildLagosMetropolitanNetwork(): {
   const topology = new VersionedRoadGraph('v_lagos_metro_2.0');
 
   const nodes: { id: string; lat: number; lng: number }[] = [
-    { id: 'marina', lat: 6.4500, lng: 3.4000 },
-    { id: 'vi', lat: 6.4300, lng: 3.4200 },
-    { id: 'ikoyi', lat: 6.4550, lng: 3.4400 },
-    { id: 'iddo', lat: 6.4700, lng: 3.3800 },
-    { id: 'surulere', lat: 6.4950, lng: 3.3550 },
-    { id: 'stadium', lat: 6.4980, lng: 3.3600 },
-    { id: 'yaba', lat: 6.5100, lng: 3.3750 },
-    { id: 'adekunle', lat: 6.4950, lng: 3.3850 },
-    { id: 'oworonshoki', lat: 6.5500, lng: 3.3850 },
-    { id: 'oshodi', lat: 6.5450, lng: 3.3500 },
-    { id: 'maryland', lat: 6.5650, lng: 3.3650 },
-    { id: 'ikeja', lat: 6.5950, lng: 3.3450 },
-    { id: 'airport', lat: 6.5800, lng: 3.3250 },
-    { id: 'suburban_north', lat: 6.6500, lng: 3.3300 },
-    { id: 'rural_outskirts', lat: 6.7500, lng: 3.3000 },
+    { id: 'marina', lat: 6.45, lng: 3.4 },
+    { id: 'vi', lat: 6.43, lng: 3.42 },
+    { id: 'ikoyi', lat: 6.455, lng: 3.44 },
+    { id: 'iddo', lat: 6.47, lng: 3.38 },
+    { id: 'surulere', lat: 6.495, lng: 3.355 },
+    { id: 'stadium', lat: 6.498, lng: 3.36 },
+    { id: 'yaba', lat: 6.51, lng: 3.375 },
+    { id: 'adekunle', lat: 6.495, lng: 3.385 },
+    { id: 'oworonshoki', lat: 6.55, lng: 3.385 },
+    { id: 'oshodi', lat: 6.545, lng: 3.35 },
+    { id: 'maryland', lat: 6.565, lng: 3.365 },
+    { id: 'ikeja', lat: 6.595, lng: 3.345 },
+    { id: 'airport', lat: 6.58, lng: 3.325 },
+    { id: 'suburban_north', lat: 6.65, lng: 3.33 },
+    { id: 'rural_outskirts', lat: 6.75, lng: 3.3 },
   ];
 
   const nodeMap = new Map<string, GeoCoord>();
@@ -124,88 +121,88 @@ function buildLagosMetropolitanNetwork(): {
       name: 'Lagos 1: Urban Downtown Grid (Marina)',
       pickup: { lat: 6.4505, lng: 3.4005 },
       targetedDrivers: [
-        { id: 'tgt_los_u1', lat: 6.4510, lng: 3.4010 },
-        { id: 'tgt_los_u2', lat: 6.4490, lng: 3.3990 },
+        { id: 'tgt_los_u1', lat: 6.451, lng: 3.401 },
+        { id: 'tgt_los_u2', lat: 6.449, lng: 3.399 },
       ],
     },
     {
       name: 'Lagos 2: River Barrier (Island vs Mainland Detour)',
-      pickup: { lat: 6.4500, lng: 3.4000 },
+      pickup: { lat: 6.45, lng: 3.4 },
       targetedDrivers: [
-        { id: 'tgt_los_b_island', lat: 6.4520, lng: 3.4020 },
-        { id: 'tgt_los_b_mainland_close', lat: 6.4750, lng: 3.3850 },
+        { id: 'tgt_los_b_island', lat: 6.452, lng: 3.402 },
+        { id: 'tgt_los_b_mainland_close', lat: 6.475, lng: 3.385 },
       ],
     },
     {
       name: 'Lagos 3: Highway Corridor (Third Mainland Bridge)',
-      pickup: { lat: 6.5300, lng: 3.3850 },
+      pickup: { lat: 6.53, lng: 3.385 },
       targetedDrivers: [
-        { id: 'tgt_los_hw_1', lat: 6.5100, lng: 3.3850 },
-        { id: 'tgt_los_hw_2', lat: 6.5400, lng: 3.3850 },
+        { id: 'tgt_los_hw_1', lat: 6.51, lng: 3.385 },
+        { id: 'tgt_los_hw_2', lat: 6.54, lng: 3.385 },
       ],
     },
     {
       name: 'Lagos 4: One-Way Street Pattern (Airport Express)',
-      pickup: { lat: 6.5800, lng: 3.3250 },
+      pickup: { lat: 6.58, lng: 3.325 },
       targetedDrivers: [
-        { id: 'tgt_los_ow_inbound', lat: 6.5500, lng: 3.3450 },
-        { id: 'tgt_los_ow_ikeja', lat: 6.5950, lng: 3.3450 },
+        { id: 'tgt_los_ow_inbound', lat: 6.55, lng: 3.345 },
+        { id: 'tgt_los_ow_ikeja', lat: 6.595, lng: 3.345 },
       ],
     },
     {
       name: 'Lagos 5: Bridges Limited Crossing Points',
-      pickup: { lat: 6.4550, lng: 3.4400 },
+      pickup: { lat: 6.455, lng: 3.44 },
       targetedDrivers: [
-        { id: 'tgt_los_brg_1', lat: 6.4540, lng: 3.4410 },
-        { id: 'tgt_los_brg_2', lat: 6.4950, lng: 3.3850 },
+        { id: 'tgt_los_brg_1', lat: 6.454, lng: 3.441 },
+        { id: 'tgt_los_brg_2', lat: 6.495, lng: 3.385 },
       ],
     },
     {
       name: 'Lagos 6: Airport Restricted Terminal Corridor',
-      pickup: { lat: 6.5800, lng: 3.3250 },
+      pickup: { lat: 6.58, lng: 3.325 },
       targetedDrivers: [
-        { id: 'tgt_los_air_1', lat: 6.5810, lng: 3.3260 },
-        { id: 'tgt_los_air_2', lat: 6.5900, lng: 3.3400 },
+        { id: 'tgt_los_air_1', lat: 6.581, lng: 3.326 },
+        { id: 'tgt_los_air_2', lat: 6.59, lng: 3.34 },
       ],
     },
     {
       name: 'Lagos 7: Stadium Event Hotspot Surge',
-      pickup: { lat: 6.4980, lng: 3.3600 },
+      pickup: { lat: 6.498, lng: 3.36 },
       targetedDrivers: [
-        { id: 'tgt_los_st_1', lat: 6.4975, lng: 3.3590 },
-        { id: 'tgt_los_st_2', lat: 6.4985, lng: 3.3610 },
+        { id: 'tgt_los_st_1', lat: 6.4975, lng: 3.359 },
+        { id: 'tgt_los_st_2', lat: 6.4985, lng: 3.361 },
       ],
     },
     {
       name: 'Lagos 8: Suburban Moderate Density (Ikeja CBD)',
-      pickup: { lat: 6.5950, lng: 3.3450 },
+      pickup: { lat: 6.595, lng: 3.345 },
       targetedDrivers: [
-        { id: 'tgt_los_sub_1', lat: 6.5960, lng: 3.3460 },
-        { id: 'tgt_los_sub_2', lat: 6.5850, lng: 3.3350 },
+        { id: 'tgt_los_sub_1', lat: 6.596, lng: 3.346 },
+        { id: 'tgt_los_sub_2', lat: 6.585, lng: 3.335 },
       ],
     },
     {
       name: 'Lagos 9: Rural Outskirts Sparse Supply',
-      pickup: { lat: 6.7500, lng: 3.3000 },
+      pickup: { lat: 6.75, lng: 3.3 },
       targetedDrivers: [
-        { id: 'tgt_los_rur_1', lat: 6.7400, lng: 3.3050 },
-        { id: 'tgt_los_rur_2', lat: 6.6500, lng: 3.3300 },
+        { id: 'tgt_los_rur_1', lat: 6.74, lng: 3.305 },
+        { id: 'tgt_los_rur_2', lat: 6.65, lng: 3.33 },
       ],
     },
     {
       name: 'Lagos 10: Asymmetric Network Detour',
-      pickup: { lat: 6.4700, lng: 3.3800 },
+      pickup: { lat: 6.47, lng: 3.38 },
       targetedDrivers: [
-        { id: 'tgt_los_asym_1', lat: 6.4750, lng: 3.3780 },
-        { id: 'tgt_los_asym_2', lat: 6.4500, lng: 3.4000 },
+        { id: 'tgt_los_asym_1', lat: 6.475, lng: 3.378 },
+        { id: 'tgt_los_asym_2', lat: 6.45, lng: 3.4 },
       ],
     },
     {
       name: 'Lagos 11: Long Detour vs Euclidean Proximity',
-      pickup: { lat: 6.4500, lng: 3.4000 },
+      pickup: { lat: 6.45, lng: 3.4 },
       targetedDrivers: [
-        { id: 'tgt_los_euclid_close_mainland', lat: 6.4600, lng: 3.3900 },
-        { id: 'tgt_los_road_fast_island', lat: 6.4350, lng: 3.4150 },
+        { id: 'tgt_los_euclid_close_mainland', lat: 6.46, lng: 3.39 },
+        { id: 'tgt_los_road_fast_island', lat: 6.435, lng: 3.415 },
       ],
     },
   ];
@@ -243,17 +240,17 @@ function buildSFBayAreaNetwork(): {
     { id: 'sf_fidi', lat: 37.7936, lng: -122.3992 },
     { id: 'sf_soma', lat: 37.7785, lng: -122.4056 },
     { id: 'sf_mission', lat: 37.7599, lng: -122.4148 },
-    { id: 'sf_castro', lat: 37.7609, lng: -122.4350 },
+    { id: 'sf_castro', lat: 37.7609, lng: -122.435 },
     { id: 'sf_marina', lat: 37.8037, lng: -122.4368 },
     { id: 'sf_presidio', lat: 37.7989, lng: -122.4662 },
     { id: 'marin_headlands', lat: 37.8324, lng: -122.4795 },
-    { id: 'bay_bridge_sf', lat: 37.7900, lng: -122.3890 },
-    { id: 'bay_bridge_oak', lat: 37.8200, lng: -122.3100 },
+    { id: 'bay_bridge_sf', lat: 37.79, lng: -122.389 },
+    { id: 'bay_bridge_oak', lat: 37.82, lng: -122.31 },
     { id: 'oakland_downtown', lat: 37.8044, lng: -122.2711 },
-    { id: 'berkeley', lat: 37.8715, lng: -122.2730 },
-    { id: 'bayshore_101', lat: 37.7100, lng: -122.4000 },
-    { id: 'sfo_airport', lat: 37.6213, lng: -122.3790 },
-    { id: 'palo_alto', lat: 37.4419, lng: -122.1430 },
+    { id: 'berkeley', lat: 37.8715, lng: -122.273 },
+    { id: 'bayshore_101', lat: 37.71, lng: -122.4 },
+    { id: 'sfo_airport', lat: 37.6213, lng: -122.379 },
+    { id: 'palo_alto', lat: 37.4419, lng: -122.143 },
     { id: 'half_moon_bay', lat: 37.4636, lng: -122.4286 },
   ];
 
@@ -303,58 +300,58 @@ function buildSFBayAreaNetwork(): {
   const scenarios = [
     {
       name: 'SF 1: Downtown Financial District Dense Grid',
-      pickup: { lat: 37.7940, lng: -122.3995 },
+      pickup: { lat: 37.794, lng: -122.3995 },
       targetedDrivers: [
-        { id: 'tgt_sf_fidi_1', lat: 37.7945, lng: -122.4000 },
-        { id: 'tgt_sf_fidi_2', lat: 37.7920, lng: -122.3980 },
+        { id: 'tgt_sf_fidi_1', lat: 37.7945, lng: -122.4 },
+        { id: 'tgt_sf_fidi_2', lat: 37.792, lng: -122.398 },
       ],
     },
     {
       name: 'SF 2: Bay Bridge Water Barrier Bottleneck (SF vs Oakland)',
       pickup: { lat: 37.7905, lng: -122.3895 },
       targetedDrivers: [
-        { id: 'tgt_sf_emb_close', lat: 37.7915, lng: -122.3910 },
-        { id: 'tgt_sf_oak_across_water', lat: 37.8180, lng: -122.3150 },
+        { id: 'tgt_sf_emb_close', lat: 37.7915, lng: -122.391 },
+        { id: 'tgt_sf_oak_across_water', lat: 37.818, lng: -122.315 },
       ],
     },
     {
       name: 'SF 3: Golden Gate Bridge Marin Bottleneck',
-      pickup: { lat: 37.8000, lng: -122.4670 },
+      pickup: { lat: 37.8, lng: -122.467 },
       targetedDrivers: [
-        { id: 'tgt_sf_presidio_1', lat: 37.7995, lng: -122.4660 },
-        { id: 'tgt_sf_marin_across', lat: 37.8310, lng: -122.4800 },
+        { id: 'tgt_sf_presidio_1', lat: 37.7995, lng: -122.466 },
+        { id: 'tgt_sf_marin_across', lat: 37.831, lng: -122.48 },
       ],
     },
     {
       name: 'SF 4: SFO Airport Controlled Terminal Access',
       pickup: { lat: 37.6215, lng: -122.3795 },
       targetedDrivers: [
-        { id: 'tgt_sf_sfo_term_1', lat: 37.6220, lng: -122.3800 },
-        { id: 'tgt_sf_sfo_hwy', lat: 37.6400, lng: -122.3900 },
+        { id: 'tgt_sf_sfo_term_1', lat: 37.622, lng: -122.38 },
+        { id: 'tgt_sf_sfo_hwy', lat: 37.64, lng: -122.39 },
       ],
     },
     {
       name: 'SF 5: Mission District One-Way Pattern',
-      pickup: { lat: 37.7600, lng: -122.4150 },
+      pickup: { lat: 37.76, lng: -122.415 },
       targetedDrivers: [
-        { id: 'tgt_sf_mis_1', lat: 37.7610, lng: -122.4160 },
-        { id: 'tgt_sf_mis_2', lat: 37.7590, lng: -122.4140 },
+        { id: 'tgt_sf_mis_1', lat: 37.761, lng: -122.416 },
+        { id: 'tgt_sf_mis_2', lat: 37.759, lng: -122.414 },
       ],
     },
     {
       name: 'SF 6: Presidio Park Sparse Supply / Restricted Roads',
       pickup: { lat: 37.7989, lng: -122.4662 },
       targetedDrivers: [
-        { id: 'tgt_sf_pre_1', lat: 37.7980, lng: -122.4650 },
-        { id: 'tgt_sf_pre_remote', lat: 37.8050, lng: -122.4400 },
+        { id: 'tgt_sf_pre_1', lat: 37.798, lng: -122.465 },
+        { id: 'tgt_sf_pre_remote', lat: 37.805, lng: -122.44 },
       ],
     },
     {
       name: 'SF 7: Silicon Valley Suburban Highway Corridor (Palo Alto)',
-      pickup: { lat: 37.4420, lng: -122.1435 },
+      pickup: { lat: 37.442, lng: -122.1435 },
       targetedDrivers: [
-        { id: 'tgt_sf_pa_1', lat: 37.4430, lng: -122.1440 },
-        { id: 'tgt_sf_pa_2', lat: 37.4500, lng: -122.1500 },
+        { id: 'tgt_sf_pa_1', lat: 37.443, lng: -122.144 },
+        { id: 'tgt_sf_pa_2', lat: 37.45, lng: -122.15 },
       ],
     },
   ];
@@ -378,7 +375,9 @@ function buildSFBayAreaNetwork(): {
 // MAIN RUNNER
 // ============================================================================
 async function runRealRoadRecallSuite() {
-  console.log('🚗 EXECUTING REAL ROAD NETWORK CANDIDATE RECALL EVALUATION (2 MARKETS, 18 SCENARIOS)...\n');
+  console.log(
+    '🚗 EXECUTING REAL ROAD NETWORK CANDIDATE RECALL EVALUATION (2 MARKETS, 18 SCENARIOS)...\n'
+  );
 
   const allMetrics: RecallMetrics[] = [];
 
@@ -414,7 +413,9 @@ async function runRealRoadRecallSuite() {
     allMetrics.push(result.metrics);
 
     console.log(`▶ Scenario: ${sc.name}`);
-    console.log(`  Fleet Size: ${result.metrics.totalFleetSize} | Retrieved: ${result.metrics.retrievedCount}`);
+    console.log(
+      `  Fleet Size: ${result.metrics.totalFleetSize} | Retrieved: ${result.metrics.retrievedCount}`
+    );
     console.log(
       `  Recall@1: ${(result.metrics.recallAt1 * 100).toFixed(1)}% | Recall@5: ${(result.metrics.recallAt5 * 100).toFixed(1)}% | Recall@10: ${(result.metrics.recallAt10 * 100).toFixed(1)}% | Recall@25: ${(result.metrics.recallAt25 * 100).toFixed(1)}% | MRR: ${result.metrics.mrr.toFixed(3)}`
     );
@@ -425,7 +426,7 @@ async function runRealRoadRecallSuite() {
       `  Top Candidate: ${result.trihexTop5[0]?.driverId} (ETA: ${result.trihexTop5[0]?.durationSeconds}s) vs Ground Truth: ${result.groundTruthTop5[0]?.driverId} (ETA: ${result.groundTruthTop5[0]?.durationSeconds}s)\n`
     );
 
-    assert(result.metrics.recallAt5 >= 0.90, `Recall@5 must be >= 90% in ${sc.name}`);
+    assert(result.metrics.recallAt5 >= 0.9, `Recall@5 must be >= 90% in ${sc.name}`);
     assert(result.metrics.etaRegretSeconds < 30, `ETA regret must be < 30s in ${sc.name}`);
   }
 
@@ -461,7 +462,9 @@ async function runRealRoadRecallSuite() {
     allMetrics.push(result.metrics);
 
     console.log(`▶ Scenario: ${sc.name}`);
-    console.log(`  Fleet Size: ${result.metrics.totalFleetSize} | Retrieved: ${result.metrics.retrievedCount}`);
+    console.log(
+      `  Fleet Size: ${result.metrics.totalFleetSize} | Retrieved: ${result.metrics.retrievedCount}`
+    );
     console.log(
       `  Recall@1: ${(result.metrics.recallAt1 * 100).toFixed(1)}% | Recall@5: ${(result.metrics.recallAt5 * 100).toFixed(1)}% | Recall@10: ${(result.metrics.recallAt10 * 100).toFixed(1)}% | Recall@25: ${(result.metrics.recallAt25 * 100).toFixed(1)}% | MRR: ${result.metrics.mrr.toFixed(3)}`
     );
@@ -471,11 +474,19 @@ async function runRealRoadRecallSuite() {
     console.log(
       `  Top Candidate: ${result.trihexTop5[0]?.driverId} (ETA: ${result.trihexTop5[0]?.durationSeconds}s) vs Ground Truth: ${result.groundTruthTop5[0]?.driverId} (ETA: ${result.groundTruthTop5[0]?.durationSeconds}s)`
     );
-    console.log('  Ground Truth Top 5:', result.groundTruthTop5.map(g => `${g.driverId} (${g.durationSeconds.toFixed(1)}s)`).join(', '));
-    console.log('  TriHex Top 5:      ', result.trihexTop5.map(t => `${t.driverId} (${t.durationSeconds.toFixed(1)}s)`).join(', '));
+    console.log(
+      '  Ground Truth Top 5:',
+      result.groundTruthTop5
+        .map((g) => `${g.driverId} (${g.durationSeconds.toFixed(1)}s)`)
+        .join(', ')
+    );
+    console.log(
+      '  TriHex Top 5:      ',
+      result.trihexTop5.map((t) => `${t.driverId} (${t.durationSeconds.toFixed(1)}s)`).join(', ')
+    );
     console.log();
 
-    assert(result.metrics.recallAt5 >= 0.90, `Recall@5 must be >= 90% in ${sc.name}`);
+    assert(result.metrics.recallAt5 >= 0.9, `Recall@5 must be >= 90% in ${sc.name}`);
     assert(result.metrics.etaRegretSeconds < 30, `ETA regret must be < 30s in ${sc.name}`);
   }
 
@@ -491,7 +502,7 @@ async function runRealRoadRecallSuite() {
   const avgMRR = allMetrics.reduce((a, b) => a + b.mrr, 0) / allMetrics.length;
 
   const sortedRegrets = allMetrics.map((r) => r.etaRegretSeconds).sort((a, b) => a - b);
-  const p50Regret = sortedRegrets[Math.floor(sortedRegrets.length * 0.50)];
+  const p50Regret = sortedRegrets[Math.floor(sortedRegrets.length * 0.5)];
   const p95Regret = sortedRegrets[Math.floor(sortedRegrets.length * 0.95)];
   const p99Regret = sortedRegrets[Math.floor(sortedRegrets.length * 0.99)];
   const maxRegret = Math.max(...sortedRegrets);
@@ -499,7 +510,9 @@ async function runRealRoadRecallSuite() {
   console.log('================================================================');
   console.log('🏆 18-SCENARIO MULTI-MARKET REAL ROAD-NETWORK RECALL CERTIFICATION:');
   console.log(`  • Evaluated Markets:   2 (Lagos Metropolis & San Francisco Bay Area)`);
-  console.log(`  • Evaluated Fleet:     ${lagosDriverPositions.length + sfDriverPositions.length} Total Drivers`);
+  console.log(
+    `  • Evaluated Fleet:     ${lagosDriverPositions.length + sfDriverPositions.length} Total Drivers`
+  );
   console.log(`  • Average Recall@1:    ${(avgRecall1 * 100).toFixed(1)}%`);
   console.log(`  • Average Recall@5:    ${(avgRecall5 * 100).toFixed(1)}%`);
   console.log(`  • Average Recall@10:   ${(avgRecall10 * 100).toFixed(1)}%`);

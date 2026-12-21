@@ -259,6 +259,112 @@ cd examples/streaming-fleet-dispatch && docker compose up -d
 
 ---
 
+## Bounds, Centroids & Typed Arrays
+
+```ts
+import {
+  bboxToCells,
+  bigInt64ArrayToCells,
+  cellToBBox,
+  cellsToBBox,
+  cellsToBigInt64Array,
+  cellsToCentroid,
+  latLngToCell,
+} from 'trihex';
+
+const cell = latLngToCell(6.5244, 3.3792, 8);
+const box = cellToBBox(cell);              // [minLng, minLat, maxLng, maxLat] (RFC 7946 §5.2)
+const clusterBox = cellsToBBox([cell]);    // Wraps cleanly (minLng > maxLng) across ±180°
+const center = cellsToCentroid([cell]);    // Area-weighted 3D spherical centroid
+const covered = bboxToCells(box, 8);       // Primal cells intersecting the box
+
+// Zero-copy-ready BigInt64Array bridge & typed-array batch ETL (3M+ pts/s)
+const buffer = cellsToBigInt64Array(covered);
+const roundTrip = bigInt64ArrayToCells(buffer);
+const batchIds = latLngsToCells(new Float64Array([6.5244, 3.3792, 40.7128, -74.006]), 11);
+const batchCoords = cellsToLatLngs(batchIds); // interleaved [lat0, lng0, lat1, lng1]
+```
+
+- `cellToBBox` and `cellsToBBox` account for **great-circle edge curvature** (high-latitude edges bulge poleward beyond their vertices), **antimeridian crossings** (`minLng > maxLng`), and **pole containment** (longitude extends to `[-180, 180]`).
+- `cellsToCentroid` averages 3D unit-sphere vectors weighted by `cellArea` by default (avoiding naive lat/lng averaging distortion) and throws `RangeError` if the resultant vector cancels out.
+
+## Spatial Analytics & Graph Algorithms
+
+Zero-dependency analytics operating directly on the primal triangular and dual Voronoi lattices:
+
+```ts
+import {
+  cellsToConvexHull,
+  connectedComponents,
+  latticeDBSCAN,
+  rasterToCells,
+  smoothCellValues,
+  zonalStats,
+} from 'trihex';
+
+// Connected components (O(N·degree) union-find)
+const groups = connectedComponents(cells);
+
+// Lattice DBSCAN without O(N²) pairwise distance matrices
+const { clusters, noise } = latticeDBSCAN(
+  cells.map((cell) => ({ cell, weight: 1 })),
+  { k: 1, minPts: 3 }
+);
+
+// Mass-conserving kernel smoothing (gaussian | uniform | idw)
+const smoothed = smoothCellValues(valuesMap, { k: 2, kernel: 'gaussian', normalize: true });
+
+// Spherical convex hull (GeoJSON Polygon, sub-hemispherical sets)
+const hull = cellsToConvexHull(cells);
+
+// Raster resampling & zonal stats against any RasterSource
+const gridded = rasterToCells(raster, 8, { agg: 'mean' });
+const stats = zonalStats(cells, raster);
+```
+
+For GeoTIFF / Cloud Optimized GeoTIFF (COG) inputs, install the optional peer dependency `geotiff` (`^2.0.0`) and import from `trihex/raster`:
+
+```ts
+import { fromCOG, fromGeoTIFF } from 'trihex/raster';
+const raster = await fromCOG('https://example.com/dem.tif', { bbox: [3.0, 6.4, 3.6, 6.8] });
+```
+
+## OGC DGGS Compliance & H3/S2 Bridges
+
+- **Topology predicates** (`cellEquals`, `cellContains`, `cellWithin`, `cellIntersects`, `cellTouches`, `cellDisjoint`, plus compacted set predicates) — exact and integer-only for primal triangles.
+- **OGC zone IDs & URIs** (`cellToZoneId` / `zoneIdToCell`, `cellToZoneURI` / `zoneURIToCell`), DGGRS definition [docs/ogc/trihex-dggrs.json](docs/ogc/trihex-dggrs.json), and Topic 21 checklist [docs/ogc/conformance.md](docs/ogc/conformance.md).
+- **`trihex/ogc`** — zero-dependency Node-only (`node:http`) OGC API - DGGS reference server (`createOgcServer`).
+- **`trihex/bridges`** — optional-peer (`h3-js ^4`, `s2js`) approximate converters (`resolutionMatch`, `h3ToTriHex`, `triHexToH3`, `s2ToTriHex`, `triHexToS2`).
+
+## Space-Time (4D) Indexing
+
+`TriHexId` keeps all 63 usable bits purely spatial. Time is indexed separately across three schemes (`composite`, `int128`, and tagged `packed64` with bits 61–62 = `11` for res ≤ 11), plus lossless trajectory compression and live route corridors. See [docs/integrations/spacetime.md](docs/integrations/spacetime.md).
+
+## Visualization & Vector Tiles
+
+Add-on workspace packages keep `trihex` at zero runtime dependencies:
+
+- **`@trihex/deckgl`** (`packages/deckgl/`) — binary-attribute `TriHexLayer` (flat typed arrays, antimeridian unwrapping, O(1) LRU cache, optional Web Worker `@trihex/deckgl/worker`).
+- **`@trihex/tiles`** (`packages/tiles/`) — `trihex-tiles serve` dynamic MVT server (`/tilejson.json`, `/{z}/{x}/{y}.mvt`) and `trihex-tiles export` GeoJSONL generator with `tippecanoe` `.pmtiles` recipe.
+- **`apps/playground/`** — interactive MapLibre GL (3D Globe + 2D Mercator) + `@trihex/deckgl` explorer deployed to GitHub Pages via `.github/workflows/pages.yml`.
+
+## Conformance Vectors
+
+`conformance/` contains deterministic, sha256-verified golden test vectors (`latLngToCell`, geometry, hierarchy, neighbors, Voronoi duals, grid distance, area, and perimeter) used as the normative reference for SQL ports, GPU shaders, and future language implementations. See [conformance/README.md](conformance/README.md).
+
+```bash
+npm test                  # verifies the JS core against conformance/vectors/*.jsonl
+npm run conformance:generate
+```
+
+## Specification, Benchmarks & Compatibility
+
+- **[SPECIFICATION.md](SPECIFICATION.md)** (v2.0.0): mathematical specification, projection & seam tie-breaking, formal proofs (Euler/12 pentagons, 1:4 density, `packed64` disjointness), and empirical primal/dual area distortion tables ([docs/spec/distortion.json](docs/spec/distortion.json)).
+- **[docs/benchmarks.md](docs/benchmarks.md)**: reproducible head-to-head comparison of TriHex vs H3 (`h3-js`) and S2 (`s2js`) on area-matched global workloads (`npm run benchmark:comparative`).
+- **[docs/compatibility.md](docs/compatibility.md)**: entry points, optional peer dependencies, `@trihex/*` workspace packages, and Node.js runtime support matrix.
+
+---
+
 ## License
 
 MIT © Deebezt Technologies

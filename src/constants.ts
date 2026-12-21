@@ -12,18 +12,18 @@ const B = PHI / NORM;
  * 12 Vertices of a regular icosahedron on the unit sphere
  */
 export const ICOSAHEDRON_VERTICES: Vector3D[] = [
-  [-A,  B,  0], // 0
-  [ A,  B,  0], // 1
-  [-A, -B,  0], // 2
-  [ A, -B,  0], // 3
-  [ 0, -A,  B], // 4
-  [ 0,  A,  B], // 5
-  [ 0, -A, -B], // 6
-  [ 0,  A, -B], // 7
-  [ B,  0, -A], // 8
-  [ B,  0,  A], // 9
-  [-B,  0, -A], // 10
-  [-B,  0,  A], // 11
+  [-A, B, 0], // 0
+  [A, B, 0], // 1
+  [-A, -B, 0], // 2
+  [A, -B, 0], // 3
+  [0, -A, B], // 4
+  [0, A, B], // 5
+  [0, -A, -B], // 6
+  [0, A, -B], // 7
+  [B, 0, -A], // 8
+  [B, 0, A], // 9
+  [-B, 0, -A], // 10
+  [-B, 0, A], // 11
 ];
 
 /**
@@ -110,14 +110,22 @@ export const FACE_EDGE_NEIGHBORS: [number, number][][] = (() => {
   const neighbors: [number, number][][] = Array.from({ length: 20 }, () => []);
   for (let f = 0; f < 20; f++) {
     const [v0, v1, v2] = ICOSAHEDRON_FACES[f];
-    const fEdges: [number, number][] = [[v0, v1], [v1, v2], [v2, v0]];
+    const fEdges: [number, number][] = [
+      [v0, v1],
+      [v1, v2],
+      [v2, v0],
+    ];
     for (let e = 0; e < 3; e++) {
       const [a, b] = fEdges[e];
       let matched = false;
       for (let f2 = 0; f2 < 20; f2++) {
         if (f === f2) continue;
         const [u0, u1, u2] = ICOSAHEDRON_FACES[f2];
-        const f2Edges: [number, number][] = [[u0, u1], [u1, u2], [u2, u0]];
+        const f2Edges: [number, number][] = [
+          [u0, u1],
+          [u1, u2],
+          [u2, u0],
+        ];
         for (let e2 = 0; e2 < 3; e2++) {
           const [c, d] = f2Edges[e2];
           if (a === d && b === c) {
@@ -129,7 +137,9 @@ export const FACE_EDGE_NEIGHBORS: [number, number][][] = (() => {
         if (matched) break;
       }
       if (!matched) {
-        throw new Error(`Icosahedron seam topology error: no matching edge for face ${f} edge ${e}`);
+        throw new Error(
+          `Icosahedron seam topology error: no matching edge for face ${f} edge ${e}`
+        );
       }
     }
   }

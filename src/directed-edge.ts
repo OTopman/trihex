@@ -1,5 +1,6 @@
 import { getCellNeighbors } from './adjacency';
 import { getHexDual, isDualCellId } from './hex-dual';
+import { geodesicDistance } from './icosahedron';
 import { cellToBoundary } from './triangle-quadtree';
 import {
   BIT_LAYOUT,
@@ -95,7 +96,9 @@ export function getDirectedEdge(origin: TriHexId, destination: TriHexId): TriHex
       );
     }
 
-    return origin | EDGE_BIT_LAYOUT.EDGE_FLAG_MASK | (BigInt(index) << EDGE_BIT_LAYOUT.EDGE_INDEX_SHIFT);
+    return (
+      origin | EDGE_BIT_LAYOUT.EDGE_FLAG_MASK | (BigInt(index) << EDGE_BIT_LAYOUT.EDGE_INDEX_SHIFT)
+    );
   } else {
     const dual = getHexDual(origin);
     const index = dual.neighbors.findIndex((n) => n === destination);
@@ -105,7 +108,9 @@ export function getDirectedEdge(origin: TriHexId, destination: TriHexId): TriHex
       );
     }
 
-    return origin | EDGE_BIT_LAYOUT.EDGE_FLAG_MASK | (BigInt(index) << EDGE_BIT_LAYOUT.EDGE_INDEX_SHIFT);
+    return (
+      origin | EDGE_BIT_LAYOUT.EDGE_FLAG_MASK | (BigInt(index) << EDGE_BIT_LAYOUT.EDGE_INDEX_SHIFT)
+    );
   }
 }
 
@@ -161,7 +166,9 @@ export function getDirectedEdgeBoundary(edgeId: TriHexEdgeId): [GeoCoord, GeoCoo
         const dLat = Math.abs(p1.lat - p2.lat);
         const dLng = Math.abs(p1.lng - p2.lng);
         if (dLat < 1e-5 && (dLng < 1e-5 || Math.abs(dLng - 360) < 1e-5)) {
-          if (!shared.some((s) => Math.abs(s.lat - p1.lat) < 1e-5 && Math.abs(s.lng - p1.lng) < 1e-5)) {
+          if (
+            !shared.some((s) => Math.abs(s.lat - p1.lat) < 1e-5 && Math.abs(s.lng - p1.lng) < 1e-5)
+          ) {
             shared.push(p1);
           }
         }
@@ -196,4 +203,37 @@ export function getDirectedEdgeDetails(edgeId: TriHexEdgeId): TriHexDirectedEdge
     isDual,
     boundary,
   };
+}
+
+/**
+ * Returns all outgoing canonical 63-bit directed edge IDs originating from a given cell.
+ * Returns 3 directed edges for primal triangles, 6 for regular hexagons, and 5 for pentagonal singularities.
+ */
+export function originToDirectedEdges(origin: TriHexId): TriHexEdgeId[] {
+  validateCellId(origin);
+  const isDual = isDualCellId(origin);
+  if (!isDual) {
+    const edges: TriHexEdgeId[] = [];
+    for (let i = 0n; i < 3n; i++) {
+      edges.push(origin | EDGE_BIT_LAYOUT.EDGE_FLAG_MASK | (i << EDGE_BIT_LAYOUT.EDGE_INDEX_SHIFT));
+    }
+    return edges;
+  } else {
+    const dual = getHexDual(origin);
+    const count = BigInt(dual.neighbors.length);
+    const edges: TriHexEdgeId[] = [];
+    for (let i = 0n; i < count; i++) {
+      edges.push(origin | EDGE_BIT_LAYOUT.EDGE_FLAG_MASK | (i << EDGE_BIT_LAYOUT.EDGE_INDEX_SHIFT));
+    }
+    return edges;
+  }
+}
+
+/**
+ * Returns the spherical great-circle length (in meters) of the shared boundary of a directed edge.
+ */
+export function getDirectedEdgeLength(edgeId: TriHexEdgeId): number {
+  validateDirectedEdge(edgeId);
+  const [p1, p2] = getDirectedEdgeBoundary(edgeId);
+  return geodesicDistance(p1, p2);
 }

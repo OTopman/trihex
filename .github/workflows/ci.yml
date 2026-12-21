@@ -7,13 +7,15 @@ on:
     branches: [main, master]
 
 jobs:
-  test-and-build:
-    name: Build & Mathematical Verification
+  verify:
+    name: Lint, Build & Verify (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
 
     strategy:
+      fail-fast: false
       matrix:
-        node-version: [18.x, 20.x]
+        # Dev tooling (Vitest, ESLint) requires Node ^22.12 || ^24
+        node-version: [22.x, 24.x]
 
     steps:
       - name: Checkout repository
@@ -26,13 +28,146 @@ jobs:
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci || npm install
+        run: npm ci
 
-      - name: Typecheck & Build
-        run: npm run build
+      - name: Check formatting
+        run: npm run format:check
 
-      - name: Run Test Suite
+      - name: Lint
+        run: npm run lint
+
+      - name: Test suite (unit, invariants, conformance vectors)
         run: npm test
 
-      - name: Run High-Performance Benchmarks
+      - name: Build & distribution integrity tests
+        run: npm run test:dist
+
+      - name: Pack tarball
+        run: |
+          mkdir -p pack
+          npm pack --ignore-scripts --pack-destination pack
+
+      - name: Packed tarball smoke test
+        run: node scripts/pack-smoke.cjs pack/trihex-*.tgz
+
+      - name: Upload tarball for runtime compatibility jobs
+        if: matrix.node-version == '22.x'
+        uses: actions/upload-artifact@v4
+        with:
+          name: trihex-tarball
+          path: pack/*.tgz
+          retention-days: 7
+
+  runtime-compat:
+    name: Runtime Compatibility (Node ${{ matrix.node-version }})
+    needs: verify
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # The published library supports Node >= 18 even though dev tooling needs 22+
+        node-version: [18.x, 20.x]
+
+    steps:
+      - name: Checkout repository (scripts only)
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+
+      - name: Setup Node.js ${{ matrix.node-version }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Download tarball
+        uses: actions/download-artifact@v4
+        with:
+          name: trihex-tarball
+          path: pack
+
+      - name: Packed tarball smoke test
+        run: node scripts/pack-smoke.cjs pack/trihex-*.tgz
+
+  integration-postgres:
+    name: PostgreSQL 16 + PostGIS Conformance
+    needs: verify
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_PASSWORD: trihex
+          POSTGRES_DB: trihex
+        ports:
+          - 54329:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d trihex"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run PostgreSQL conformance suite
+        run: npm run test:integration:postgres
+        env:
+          TRIHEX_PG_URL: postgres://postgres:trihex@localhost:54329/trihex
+
+  packages:
+    name: Workspace Packages (@trihex/*)
+    needs: verify
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build core (needed by workspace packages)
+        run: npm run build
+
+      - name: Build and test workspace packages
+        run: npm run test:packages
+
+  benchmarks:
+    name: Benchmarks (informational)
+    needs: verify
+    runs-on: ubuntu-latest
+    continue-on-error: true
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.x
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run benchmarks
         run: npm run benchmark

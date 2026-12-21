@@ -202,3 +202,63 @@ const availableDrivers = await prisma.driverLocation.findMany({
 | Memory Footprint | High (geometry cache + GiST page splits) | Minimal (standard 8-byte scalar index) |
 | Engine Portability | Requires PostGIS extension | Native to PostgreSQL, MySQL, SQLite, DynamoDB, Cassandra |
 | False Positive Rate | Depends on bounding-box overlap | **0%** within hierarchical cell bounds |
+
+---
+
+## 7. Installing the TriHex SQL Functions (`sql/postgres/`)
+
+The `trihex` npm package ships two SQL layers under `sql/postgres/` with zero native C dependencies, so they install cleanly on managed databases (AWS RDS, Cloud SQL, Supabase, Neon):
+
+```bash
+# Install on any PostgreSQL 12+ (managed or self-hosted)
+psql "$DATABASE_URL" -f node_modules/trihex/sql/postgres/trihex.sql
+
+# Optional PostGIS geometry wrappers (requires PostGIS)
+psql "$DATABASE_URL" -f node_modules/trihex/sql/postgres/trihex_postgis.sql
+```
+
+For self-hosted PostgreSQL, `sql/postgres/trihex.control` and `sql/postgres/trihex--1.0.0.sql` support `CREATE EXTENSION trihex;`.
+
+### Layer A (pure SQL, bit operations)
+Inlinable, `IMMUTABLE STRICT PARALLEL SAFE`:
+- `trihex_get_face(id bigint) → int`
+- `trihex_get_resolution(id bigint) → int`
+- `trihex_is_dual(id bigint) → boolean` / `trihex_is_primal(id bigint) → boolean`
+- `trihex_get_morton(id bigint) → bigint`
+- `trihex_is_valid(id bigint) → boolean` (rejects negative IDs, out-of-range faces/resolutions, and non-zero reserved/padding bits)
+- `trihex_cell_to_parent(id bigint, target_res int DEFAULT NULL) → bigint`
+- `trihex_children_start(id bigint, target_res int) → bigint` / `trihex_children_end(id bigint, target_res int) → bigint`
+- `trihex_children_range(id bigint, target_res int) → int8range`
+- `trihex_to_string(id bigint) → text` / `trihex_from_string(s text) → bigint`
+
+### Layer B (PL/pgSQL, `float8` port, primal cells)
+Constants are generated from `src/constants.ts` via `npm run sql:generate`.
+- `trihex_lat_lng_to_cell(lat float8, lng float8, res int) → bigint`
+- `trihex_cell_to_lat_lng(id bigint) → point` (returns `point(lng, lat)`)
+- `trihex_cell_to_boundary(id bigint) → point[]`
+- `trihex_cell_neighbors(id bigint) → bigint[]`
+- `trihex_cell_disk(id bigint, k int) → SETOF bigint`
+- `trihex_cell_area(id bigint, unit text DEFAULT 'm2') → float8`
+- `trihex_cell_perimeter(id bigint, unit text DEFAULT 'm') → float8`
+
+### Optional PostGIS (`trihex_postgis.sql`)
+- `trihex_cell_to_geometry(id bigint) → geometry(Polygon, 4326)`
+- `trihex_cells_to_multipolygon(ids bigint[]) → geometry(MultiPolygon, 4326)`
+
+### Declarative Partitioning by Icosahedron Face
+```sql
+CREATE TABLE pings (
+    driver_id TEXT NOT NULL,
+    cell_id BIGINT NOT NULL,
+    recorded_at TIMESTAMPTZ NOT NULL
+) PARTITION BY LIST (trihex_get_face(cell_id));
+```
+
+### Cross-Runtime Floating-Point Note
+Against the golden conformance suite in `conformance/vectors/`, PostgreSQL 16 (glibc `libm`) matches **100% of all 12,000 random global points** and all vertex/pole/antimeridian checks bit-for-bit. On 3 exact icosahedron edge midpoints (`edge:12:t:0.5`, `edge:18:t:0.5:perp:-1e-10`, `edge:26:t:0.5`), 1-ULP differences between V8 and glibc `sin`/`cos` can flip the face/quadrant tie-break. At resolutions ≥ 13, area/perimeter relative difference stays below `1e-7`.
+
+### Running the Conformance Suite
+```bash
+docker compose -f docker-compose.postgres.yml up -d --wait
+npm run test:integration:postgres
+```

@@ -1,0 +1,18 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "noEmit": true,
+    "baseUrl": ".",
+    "paths": {
+      "trihex": ["../../dist/index.d.ts"],
+      "@trihex/deckgl": ["../../packages/deckgl/dist/index.d.ts"]
+    }
+  },
+  "include": ["src/**/*"]
+}
