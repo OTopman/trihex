@@ -23,7 +23,9 @@ import {
   cellsToBBox,
   cellsToBigInt64Array,
   cellsToCentroid,
+  cellsToLatLngs,
   cellToBBox,
+  latLngsToCells,
 } from './bounds';
 import { compactCells, uncompactCells } from './compaction';
 import {
@@ -55,6 +57,7 @@ import {
 } from './geojson';
 import { cellDiskDistances, gridDistance, gridPath, hexRingDistances } from './grid-traversal';
 import {
+  dualCellToLatLng,
   dualToPrimalCells,
   getCellFace,
   getCellResolution,
@@ -73,7 +76,7 @@ import {
   latLngToDualCell,
   primalToDualCells,
 } from './hex-dual';
-import { geodesicDistance, geoToVector3D, projectToFace } from './icosahedron';
+import { geodesicDistance, PROJ_SCRATCH, projectGeoToFaceScratch } from './icosahedron';
 import {
   defaultTopologyRegistry,
   effectiveDistance,
@@ -139,7 +142,7 @@ import {
   TrajectoryRun,
 } from './trajectory';
 import {
-  barycentricToMorton,
+  barycentricToMortonInt,
   cellToBoundary,
   cellToChildren,
   cellToChildrenRange,
@@ -163,7 +166,7 @@ import {
   TriHexEdgeId,
   TriHexId,
 } from './types';
-import { validateCoordinates, validateResolution } from './validation';
+import { PRIMAL_PREFIX, validateCoordinates, validateResolution } from './validation';
 import {
   cellToZoneId,
   cellToZoneURI,
@@ -202,16 +205,39 @@ export class TriHex {
       );
     }
 
-    const vec = geoToVector3D(lat, lng);
-    const proj = projectToFace(vec);
-    const { morton } = barycentricToMorton(proj.u, proj.v, resolution);
-    const cellId = packTriHexId(proj.face, resolution, morton);
+    projectGeoToFaceScratch(lat, lng);
+    const face = PROJ_SCRATCH[0];
+    const mortonNum = barycentricToMortonInt(PROJ_SCRATCH[1], PROJ_SCRATCH[2], resolution);
+    const cellId = PRIMAL_PREFIX[face * 16 + resolution] | BigInt(mortonNum);
 
     if (topoCluster !== 0) {
       defaultTopologyRegistry.setCluster(cellId, topoCluster);
     }
 
     return cellId;
+  }
+
+  /**
+   * Batch-encodes interleaved `[lat0, lng0, lat1, lng1, ...]` coordinates into a `BigInt64Array`
+   * of validated primal TriHexIds with zero per-point object allocations.
+   */
+  public static latLngsToCells(
+    coords: Float64Array,
+    resolution: number,
+    out?: BigInt64Array
+  ): BigInt64Array {
+    return latLngsToCells(coords, resolution, out);
+  }
+
+  /**
+   * Batch-decodes primal or dual TriHexIds into interleaved `[lat0, lng0, ...]` coordinates
+   * with zero per-cell object allocations.
+   */
+  public static cellsToLatLngs(
+    cells: BigInt64Array | readonly TriHexId[],
+    out?: Float64Array
+  ): Float64Array {
+    return cellsToLatLngs(cells, out);
   }
 
   /**
@@ -277,6 +303,14 @@ export class TriHex {
    */
   public static getCellBoundary(id: TriHexId): [GeoCoord, GeoCoord, GeoCoord] {
     return getCellBoundary(id);
+  }
+
+  /**
+   * Returns the center coordinate of a dual Voronoi cell (accepts either primal or dual ID)
+   * without computing circumcenters or neighbors.
+   */
+  public static dualCellToLatLng(id: TriHexId): GeoCoord {
+    return dualCellToLatLng(id);
   }
 
   /**

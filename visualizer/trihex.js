@@ -156,6 +156,68 @@ var VERTEX_FACES = (() => {
 var DEG2RAD = Math.PI / 180;
 var RAD2DEG = 180 / Math.PI;
 var EARTH_RADIUS_METERS = 63710088e-1;
+var F_NX = new Float64Array(20);
+var F_NY = new Float64Array(20);
+var F_NZ = new Float64Array(20);
+var F_V0X = new Float64Array(20);
+var F_V0Y = new Float64Array(20);
+var F_V0Z = new Float64Array(20);
+var F_V1X = new Float64Array(20);
+var F_V1Y = new Float64Array(20);
+var F_V1Z = new Float64Array(20);
+var F_V2X = new Float64Array(20);
+var F_V2Y = new Float64Array(20);
+var F_V2Z = new Float64Array(20);
+var F_E1X = new Float64Array(20);
+var F_E1Y = new Float64Array(20);
+var F_E1Z = new Float64Array(20);
+var F_E2X = new Float64Array(20);
+var F_E2Y = new Float64Array(20);
+var F_E2Z = new Float64Array(20);
+var F_D = new Float64Array(20);
+var F_D00 = new Float64Array(20);
+var F_D01 = new Float64Array(20);
+var F_D11 = new Float64Array(20);
+var F_DENOM = new Float64Array(20);
+for (let f = 0; f < 20; f++) {
+  const n = FACE_NORMALS[f];
+  const [i0, i1, i2] = ICOSAHEDRON_FACES[f];
+  const v0 = ICOSAHEDRON_VERTICES[i0];
+  const v1 = ICOSAHEDRON_VERTICES[i1];
+  const v2 = ICOSAHEDRON_VERTICES[i2];
+  F_NX[f] = n[0];
+  F_NY[f] = n[1];
+  F_NZ[f] = n[2];
+  F_V0X[f] = v0[0];
+  F_V0Y[f] = v0[1];
+  F_V0Z[f] = v0[2];
+  F_V1X[f] = v1[0];
+  F_V1Y[f] = v1[1];
+  F_V1Z[f] = v1[2];
+  F_V2X[f] = v2[0];
+  F_V2Y[f] = v2[1];
+  F_V2Z[f] = v2[2];
+  const e1x = v1[0] - v0[0];
+  const e1y = v1[1] - v0[1];
+  const e1z = v1[2] - v0[2];
+  const e2x = v2[0] - v0[0];
+  const e2y = v2[1] - v0[1];
+  const e2z = v2[2] - v0[2];
+  F_E1X[f] = e1x;
+  F_E1Y[f] = e1y;
+  F_E1Z[f] = e1z;
+  F_E2X[f] = e2x;
+  F_E2Y[f] = e2y;
+  F_E2Z[f] = e2z;
+  F_D[f] = v0[0] * n[0] + v0[1] * n[1] + v0[2] * n[2];
+  const d00 = e1x * e1x + e1y * e1y + e1z * e1z;
+  const d01 = e1x * e2x + e1y * e2y + e1z * e2z;
+  const d11 = e2x * e2x + e2y * e2y + e2z * e2z;
+  F_D00[f] = d00;
+  F_D01[f] = d01;
+  F_D11[f] = d11;
+  F_DENOM[f] = d00 * d11 - d01 * d01;
+}
 function geoToVector3D(lat, lng) {
   const phi = lat * DEG2RAD;
   const lambda = lng * DEG2RAD;
@@ -212,36 +274,99 @@ function geodesicDistance(coordA, coordB) {
   const c = 2 * Math.atan2(Math.sqrt(Math.max(0, a)), Math.sqrt(Math.max(0, 1 - a)));
   return EARTH_RADIUS_METERS * c;
 }
+var PROJ_SCRATCH = new Float64Array(6);
+function projectGeoToFaceScratch(lat, lng) {
+  const phi = lat * DEG2RAD;
+  const lambda = lng * DEG2RAD;
+  const cosPhi = Math.cos(phi);
+  const vx = cosPhi * Math.cos(lambda);
+  const vy = cosPhi * Math.sin(lambda);
+  const vz = Math.sin(phi);
+  PROJ_SCRATCH[3] = vx;
+  PROJ_SCRATCH[4] = vy;
+  PROJ_SCRATCH[5] = vz;
+  for (let f = 0; f < 20; f++) {
+    const pDotN = vx * F_NX[f] + vy * F_NY[f] + vz * F_NZ[f];
+    if (pDotN < 0.794) continue;
+    const denom = F_DENOM[f];
+    const scale = F_D[f] / pDotN;
+    const qpx = vx * scale - F_V0X[f];
+    const qpy = vy * scale - F_V0Y[f];
+    const qpz = vz * scale - F_V0Z[f];
+    const d20 = qpx * F_E1X[f] + qpy * F_E1Y[f] + qpz * F_E1Z[f];
+    const d21 = qpx * F_E2X[f] + qpy * F_E2Y[f] + qpz * F_E2Z[f];
+    const d01 = F_D01[f];
+    const u = (F_D11[f] * d20 - d01 * d21) / denom;
+    const v = (F_D00[f] * d21 - d01 * d20) / denom;
+    const w = 1 - u - v;
+    if (u >= -1e-9 && v >= -1e-9 && w >= -1e-9) {
+      let clampedU = u < 0 ? 0 : u > 1 ? 1 : u;
+      let clampedV = v < 0 ? 0 : v > 1 ? 1 : v;
+      if (clampedU + clampedV > 1) {
+        const sum = clampedU + clampedV;
+        clampedU /= sum;
+        clampedV /= sum;
+      }
+      PROJ_SCRATCH[0] = f;
+      PROJ_SCRATCH[1] = clampedU;
+      PROJ_SCRATCH[2] = clampedV;
+      return;
+    }
+  }
+  const fallback = projectToFace([vx, vy, vz]);
+  PROJ_SCRATCH[0] = fallback.face;
+  PROJ_SCRATCH[1] = fallback.u;
+  PROJ_SCRATCH[2] = fallback.v;
+}
 function projectToFace(vec) {
+  const vx = vec[0];
+  const vy = vec[1];
+  const vz = vec[2];
+  for (let f = 0; f < 20; f++) {
+    const pDotN = vx * F_NX[f] + vy * F_NY[f] + vz * F_NZ[f];
+    if (pDotN < 0.794) continue;
+    const denom = F_DENOM[f];
+    const scale = F_D[f] / pDotN;
+    const qpx = vx * scale - F_V0X[f];
+    const qpy = vy * scale - F_V0Y[f];
+    const qpz = vz * scale - F_V0Z[f];
+    const d20 = qpx * F_E1X[f] + qpy * F_E1Y[f] + qpz * F_E1Z[f];
+    const d21 = qpx * F_E2X[f] + qpy * F_E2Y[f] + qpz * F_E2Z[f];
+    const d01 = F_D01[f];
+    const u = (F_D11[f] * d20 - d01 * d21) / denom;
+    const v = (F_D00[f] * d21 - d01 * d20) / denom;
+    const w = 1 - u - v;
+    if (u >= -1e-9 && v >= -1e-9 && w >= -1e-9) {
+      let clampedU = u < 0 ? 0 : u > 1 ? 1 : u;
+      let clampedV = v < 0 ? 0 : v > 1 ? 1 : v;
+      if (clampedU + clampedV > 1) {
+        const sum = clampedU + clampedV;
+        clampedU /= sum;
+        clampedV /= sum;
+      }
+      return { face: f, u: clampedU, v: clampedV };
+    }
+  }
   let bestFace = 0;
   let bestMinBary = -Infinity;
   let bestU = 0;
   let bestV = 0;
   for (let f = 0; f < 20; f++) {
-    const normal = FACE_NORMALS[f];
-    const pDotN = dotProduct(vec, normal);
+    const pDotN = vx * F_NX[f] + vy * F_NY[f] + vz * F_NZ[f];
     if (pDotN <= 0.05) {
       continue;
     }
-    const [i0, i1, i2] = ICOSAHEDRON_FACES[f];
-    const v0 = ICOSAHEDRON_VERTICES[i0];
-    const v1 = ICOSAHEDRON_VERTICES[i1];
-    const v2 = ICOSAHEDRON_VERTICES[i2];
-    const d = dotProduct(v0, normal);
-    const scale = d / pDotN;
-    const q = [vec[0] * scale, vec[1] * scale, vec[2] * scale];
-    const e1 = [v1[0] - v0[0], v1[1] - v0[1], v1[2] - v0[2]];
-    const e2 = [v2[0] - v0[0], v2[1] - v0[1], v2[2] - v0[2]];
-    const qp = [q[0] - v0[0], q[1] - v0[1], q[2] - v0[2]];
-    const d00 = dotProduct(e1, e1);
-    const d01 = dotProduct(e1, e2);
-    const d11 = dotProduct(e2, e2);
-    const d20 = dotProduct(qp, e1);
-    const d21 = dotProduct(qp, e2);
-    const denom = d00 * d11 - d01 * d01;
+    const denom = F_DENOM[f];
     if (Math.abs(denom) < 1e-12) continue;
-    const u = (d11 * d20 - d01 * d21) / denom;
-    const v = (d00 * d21 - d01 * d20) / denom;
+    const scale = F_D[f] / pDotN;
+    const qpx = vx * scale - F_V0X[f];
+    const qpy = vy * scale - F_V0Y[f];
+    const qpz = vz * scale - F_V0Z[f];
+    const d20 = qpx * F_E1X[f] + qpy * F_E1Y[f] + qpz * F_E1Z[f];
+    const d21 = qpx * F_E2X[f] + qpy * F_E2Y[f] + qpz * F_E2Z[f];
+    const d01 = F_D01[f];
+    const u = (F_D11[f] * d20 - d01 * d21) / denom;
+    const v = (F_D00[f] * d21 - d01 * d20) / denom;
     const w = 1 - u - v;
     const minBary = Math.min(u, v, w);
     if (minBary >= -1e-9) {
@@ -273,29 +398,60 @@ function projectToFace(vec) {
   return { face: bestFace, u: bestU, v: bestV };
 }
 function inverseProjectFromFace(face, u, v) {
-  const [i0, i1, i2] = ICOSAHEDRON_FACES[face];
-  const v0 = ICOSAHEDRON_VERTICES[i0];
-  const v1 = ICOSAHEDRON_VERTICES[i1];
-  const v2 = ICOSAHEDRON_VERTICES[i2];
   const w = 1 - u - v;
-  const q = [
-    w * v0[0] + u * v1[0] + v * v2[0],
-    w * v0[1] + u * v1[1] + v * v2[1],
-    w * v0[2] + u * v1[2] + v * v2[2]
-  ];
-  return vector3DToGeo(q);
+  const qx = w * F_V0X[face] + u * F_V1X[face] + v * F_V2X[face];
+  const qy = w * F_V0Y[face] + u * F_V1Y[face] + v * F_V2Y[face];
+  const qz = w * F_V0Z[face] + u * F_V1Z[face] + v * F_V2Z[face];
+  const len = Math.hypot(qx, qy, qz);
+  if (len < 1e-15) {
+    return { lat: 0, lng: 0 };
+  }
+  const x = qx / len;
+  const y = qy / len;
+  const z = Math.max(-1, Math.min(1, qz / len));
+  return { lat: Math.asin(z) * RAD2DEG, lng: Math.atan2(y, x) * RAD2DEG };
+}
+function faceBarycentricToXYZInto(face, u, v, out, offset) {
+  const w = 1 - u - v;
+  const qx = w * F_V0X[face] + u * F_V1X[face] + v * F_V2X[face];
+  const qy = w * F_V0Y[face] + u * F_V1Y[face] + v * F_V2Y[face];
+  const qz = w * F_V0Z[face] + u * F_V1Z[face] + v * F_V2Z[face];
+  const len = Math.hypot(qx, qy, qz);
+  if (len < 1e-15) {
+    out[offset] = 0;
+    out[offset + 1] = 0;
+    out[offset + 2] = 1;
+    return;
+  }
+  out[offset] = qx / len;
+  out[offset + 1] = qy / len;
+  out[offset + 2] = qz / len;
+}
+function inverseProjectFromFaceInto(face, u, v, out, offset) {
+  const w = 1 - u - v;
+  const qx = w * F_V0X[face] + u * F_V1X[face] + v * F_V2X[face];
+  const qy = w * F_V0Y[face] + u * F_V1Y[face] + v * F_V2Y[face];
+  const qz = w * F_V0Z[face] + u * F_V1Z[face] + v * F_V2Z[face];
+  const len = Math.hypot(qx, qy, qz);
+  if (len < 1e-15) {
+    out[offset] = 0;
+    out[offset + 1] = 0;
+    return;
+  }
+  const x = qx / len;
+  const y = qy / len;
+  const z = Math.max(-1, Math.min(1, qz / len));
+  out[offset] = Math.asin(z) * RAD2DEG;
+  out[offset + 1] = Math.atan2(y, x) * RAD2DEG;
 }
 function faceBarycentricToVector3D(face, u, v) {
-  const [i0, i1, i2] = ICOSAHEDRON_FACES[face];
-  const v0 = ICOSAHEDRON_VERTICES[i0];
-  const v1 = ICOSAHEDRON_VERTICES[i1];
-  const v2 = ICOSAHEDRON_VERTICES[i2];
   const w = 1 - u - v;
-  return normalize([
-    w * v0[0] + u * v1[0] + v * v2[0],
-    w * v0[1] + u * v1[1] + v * v2[1],
-    w * v0[2] + u * v1[2] + v * v2[2]
-  ]);
+  const qx = w * F_V0X[face] + u * F_V1X[face] + v * F_V2X[face];
+  const qy = w * F_V0Y[face] + u * F_V1Y[face] + v * F_V2Y[face];
+  const qz = w * F_V0Z[face] + u * F_V1Z[face] + v * F_V2Z[face];
+  const len = Math.hypot(qx, qy, qz);
+  if (len < 1e-15) return [0, 0, 1];
+  return [qx / len, qy / len, qz / len];
 }
 
 // src/types.ts
@@ -327,6 +483,25 @@ var EDGE_BIT_LAYOUT = {
 
 // src/validation.ts
 var HEX_STRING_REGEX = /^(0x)?[0-9a-fA-F]{1,16}$/;
+var LOW32_MASK = 0xffffffffn;
+var MAX_MORTON_BY_RES = new Int32Array(16);
+for (let r = 0; r < 16; r++) {
+  MAX_MORTON_BY_RES[r] = r === 0 ? 0 : (1 << r * 2) - 1;
+}
+var PRIMAL_PREFIX = (() => {
+  const arr = new Array(20 * 16);
+  for (let f = 0; f < 20; f++) {
+    const fb = BigInt(f) << BIT_LAYOUT.FACE_SHIFT;
+    for (let r = 0; r < 16; r++) {
+      arr[f * 16 + r] = fb | BigInt(r) << BIT_LAYOUT.RES_SHIFT;
+    }
+  }
+  return arr;
+})();
+var DUAL_PREFIX = (() => {
+  const dualBit = 1n << 53n;
+  return PRIMAL_PREFIX.map((p) => p | dualBit);
+})();
 function validateCellId(id) {
   if (typeof id !== "bigint") {
     throw new TypeError(`Expected BigInt for TriHexId, received ${typeof id}`);
@@ -336,51 +511,44 @@ function validateCellId(id) {
       `TriHexId 0x${id.toString(16)} is out of signed 63-bit range [0, 0x7fffffffffffffff]`
     );
   }
-  const face = Number(id >> BIT_LAYOUT.FACE_SHIFT & 0x1fn);
-  if (face < 0 || face >= BIT_LAYOUT.TOTAL_FACES) {
+  const hi = Number(id >> 32n);
+  const lo = Number(id & LOW32_MASK);
+  const face = hi >>> 26 & 31;
+  if (face >= BIT_LAYOUT.TOTAL_FACES) {
     throw new RangeError(
       `TriHexId 0x${id.toString(16)} has invalid face ${face} (must be 0..${BIT_LAYOUT.TOTAL_FACES - 1})`
     );
   }
-  const resolution = Number(id >> BIT_LAYOUT.RES_SHIFT & 0x0fn);
-  if (resolution < 0 || resolution > BIT_LAYOUT.MAX_RESOLUTION) {
-    throw new RangeError(
-      `TriHexId 0x${id.toString(16)} has invalid resolution ${resolution} (must be 0..${BIT_LAYOUT.MAX_RESOLUTION})`
-    );
-  }
-  const isDual = (id >> 53n & 1n) === 1n;
-  if (isDual) {
-    const reservedHigh = id >> 42n & 0x7ffn;
-    if (reservedHigh !== 0n) {
+  const resolution = hi >>> 22 & 15;
+  if ((hi & 2097152) !== 0) {
+    const reservedHigh = hi >>> 10 & 2047;
+    if (reservedHigh !== 0) {
       throw new RangeError(
         `Dual TriHexId 0x${id.toString(16)} has non-zero reserved padding bits 42..52 (0x${reservedHigh.toString(16)})`
       );
     }
-    const reservedLow = id & 0x3ffn;
-    if (reservedLow !== 0n) {
+    const reservedLow = lo & 1023;
+    if (reservedLow !== 0) {
       throw new RangeError(
         `Dual TriHexId 0x${id.toString(16)} has non-zero reserved padding bits 0..9 (0x${reservedLow.toString(16)})`
       );
     }
     const N = 1 << resolution;
-    const I = Number(id >> 26n & 0xffffn);
-    const J = Number(id >> 10n & 0xffffn);
-    if (I < 0 || J < 0 || I + J > N) {
+    const I = (hi & 1023) << 6 | lo >>> 26;
+    const J = lo >>> 10 & 65535;
+    if (I + J > N) {
       throw new RangeError(
         `Dual TriHexId 0x${id.toString(16)} has invalid coordinates (${I}, ${J}) for resolution ${resolution} (N=${N})`
       );
     }
   } else {
-    const maxMortonForRes = resolution === 0 ? 0n : (1n << BigInt(resolution * 2)) - 1n;
-    const lowerBits = id & (1n << 54n) - 1n;
-    if (lowerBits > maxMortonForRes) {
+    if ((hi & 2097151) !== 0 || lo > MAX_MORTON_BY_RES[resolution]) {
+      const lowerBits = id & (1n << 54n) - 1n;
+      const maxMortonForRes = BigInt(MAX_MORTON_BY_RES[resolution]);
       throw new RangeError(
         `TriHexId 0x${id.toString(16)} has non-zero reserved bits or Morton code 0x${lowerBits.toString(16)} exceeding resolution ${resolution} capacity (max 0x${maxMortonForRes.toString(16)})`
       );
     }
-  }
-  if ((id & 1n << BIT_LAYOUT.SIGN_GUARD_BIT) !== 0n) {
-    throw new RangeError(`TriHexId 0x${id.toString(16)} has sign bit set`);
   }
 }
 function isValidCell(input) {
@@ -479,6 +647,7 @@ function validateHomogeneousType(idAOrCells, idB) {
 }
 
 // src/triangle-quadtree.ts
+var LOW32_MASK2 = 0xffffffffn;
 function packTriHexId(face, resolution, morton, _dualSector = 0, _topoCluster = 0) {
   if (typeof face !== "number" || !Number.isInteger(face) || face < 0 || face >= BIT_LAYOUT.TOTAL_FACES) {
     throw new RangeError(
@@ -515,74 +684,298 @@ function unpackTriHexId(id) {
     topoCluster: 0
   };
 }
-function barycentricToMorton(u, v, resolution) {
-  let a = [0, 0];
-  let b = [1, 0];
-  let c = [0, 1];
-  let morton = 0n;
+function barycentricToMortonInt(u, v, resolution) {
+  let ax = 0;
+  let ay = 0;
+  let bx = 1;
+  let by = 0;
+  let cx = 0;
+  let cy = 1;
+  let mortonNum = 0;
   for (let r = 0; r < resolution; r++) {
-    const e1 = [b[0] - a[0], b[1] - a[1]];
-    const e2 = [c[0] - a[0], c[1] - a[1]];
-    const d = [u - a[0], v - a[1]];
-    const det = e1[0] * e2[1] - e1[1] * e2[0];
-    const wB = Math.abs(det) > 1e-15 ? (d[0] * e2[1] - d[1] * e2[0]) / det : 0;
-    const wC = Math.abs(det) > 1e-15 ? (e1[0] * d[1] - e1[1] * d[0]) / det : 0;
+    const e1x = bx - ax;
+    const e1y = by - ay;
+    const e2x = cx - ax;
+    const e2y = cy - ay;
+    const dx = u - ax;
+    const dy = v - ay;
+    const det = e1x * e2y - e1y * e2x;
+    const wB = Math.abs(det) > 1e-15 ? (dx * e2y - dy * e2x) / det : 0;
+    const wC = Math.abs(det) > 1e-15 ? (e1x * dy - e1y * dx) / det : 0;
     const wA = 1 - wB - wC;
-    const mab = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
-    const mbc = [(b[0] + c[0]) * 0.5, (b[1] + c[1]) * 0.5];
-    const mca = [(c[0] + a[0]) * 0.5, (c[1] + a[1]) * 0.5];
+    const mabx = (ax + bx) * 0.5;
+    const maby = (ay + by) * 0.5;
+    const mbcx = (bx + cx) * 0.5;
+    const mbcy = (by + cy) * 0.5;
+    const mcax = (cx + ax) * 0.5;
+    const mcay = (cy + ay) * 0.5;
     let quad = 3;
     if (wA >= 0.5) {
       quad = 0;
-      b = mab;
-      c = mca;
+      bx = mabx;
+      by = maby;
+      cx = mcax;
+      cy = mcay;
     } else if (wB >= 0.5) {
       quad = 1;
-      a = mab;
-      c = mbc;
+      ax = mabx;
+      ay = maby;
+      cx = mbcx;
+      cy = mbcy;
     } else if (wC >= 0.5) {
       quad = 2;
-      a = mca;
-      b = mbc;
+      ax = mcax;
+      ay = mcay;
+      bx = mbcx;
+      by = mbcy;
     } else {
       quad = 3;
-      a = mab;
-      b = mbc;
-      c = mca;
+      ax = mabx;
+      ay = maby;
+      bx = mbcx;
+      by = mbcy;
+      cx = mcax;
+      cy = mcay;
     }
-    morton = morton << 2n | BigInt(quad);
+    mortonNum = mortonNum << 2 | quad;
   }
-  return { morton, corners: [a, b, c] };
+  return mortonNum;
+}
+function barycentricToMorton(u, v, resolution) {
+  let ax = 0;
+  let ay = 0;
+  let bx = 1;
+  let by = 0;
+  let cx = 0;
+  let cy = 1;
+  let mortonNum = 0;
+  for (let r = 0; r < resolution; r++) {
+    const e1x = bx - ax;
+    const e1y = by - ay;
+    const e2x = cx - ax;
+    const e2y = cy - ay;
+    const dx = u - ax;
+    const dy = v - ay;
+    const det = e1x * e2y - e1y * e2x;
+    const wB = Math.abs(det) > 1e-15 ? (dx * e2y - dy * e2x) / det : 0;
+    const wC = Math.abs(det) > 1e-15 ? (e1x * dy - e1y * dx) / det : 0;
+    const wA = 1 - wB - wC;
+    const mabx = (ax + bx) * 0.5;
+    const maby = (ay + by) * 0.5;
+    const mbcx = (bx + cx) * 0.5;
+    const mbcy = (by + cy) * 0.5;
+    const mcax = (cx + ax) * 0.5;
+    const mcay = (cy + ay) * 0.5;
+    let quad = 3;
+    if (wA >= 0.5) {
+      quad = 0;
+      bx = mabx;
+      by = maby;
+      cx = mcax;
+      cy = mcay;
+    } else if (wB >= 0.5) {
+      quad = 1;
+      ax = mabx;
+      ay = maby;
+      cx = mbcx;
+      cy = mbcy;
+    } else if (wC >= 0.5) {
+      quad = 2;
+      ax = mcax;
+      ay = mcay;
+      bx = mbcx;
+      by = mbcy;
+    } else {
+      quad = 3;
+      ax = mabx;
+      ay = maby;
+      bx = mbcx;
+      by = mbcy;
+      cx = mcax;
+      cy = mcay;
+    }
+    mortonNum = mortonNum << 2 | quad;
+  }
+  return {
+    morton: BigInt(mortonNum),
+    corners: [
+      [ax, ay],
+      [bx, by],
+      [cx, cy]
+    ]
+  };
+}
+function mortonToGridInt(morton, resolution) {
+  const N = 1 << resolution;
+  let ax = 0;
+  let ay = 0;
+  let bx = N;
+  let by = 0;
+  let cx = 0;
+  let cy = N;
+  const mortonNum = Number(morton);
+  for (let r = resolution - 1; r >= 0; r--) {
+    const quad = mortonNum >>> r * 2 & 3;
+    const mabx = ax + bx >> 1;
+    const maby = ay + by >> 1;
+    const mbcx = bx + cx >> 1;
+    const mbcy = by + cy >> 1;
+    const mcax = cx + ax >> 1;
+    const mcay = cy + ay >> 1;
+    if (quad === 0) {
+      bx = mabx;
+      by = maby;
+      cx = mcax;
+      cy = mcay;
+    } else if (quad === 1) {
+      ax = mabx;
+      ay = maby;
+      cx = mbcx;
+      cy = mbcy;
+    } else if (quad === 2) {
+      ax = mcax;
+      ay = mcay;
+      bx = mbcx;
+      by = mbcy;
+    } else {
+      ax = mabx;
+      ay = maby;
+      bx = mbcx;
+      by = mbcy;
+      cx = mcax;
+      cy = mcay;
+    }
+  }
+  const x = ax < bx ? ax < cx ? ax : cx : bx < cx ? bx : cx;
+  const y = ay < by ? ay < cy ? ay : cy : by < cy ? by : cy;
+  const up = ax + bx + cx - 3 * x === 1;
+  return { ax, ay, bx, by, cx, cy, x, y, up };
+}
+function mortonNumToXYUpPacked(mortonNum, resolution) {
+  const N = 1 << resolution;
+  let ax = 0;
+  let ay = 0;
+  let bx = N;
+  let by = 0;
+  let cx = 0;
+  let cy = N;
+  for (let r = resolution - 1; r >= 0; r--) {
+    const quad = mortonNum >>> r * 2 & 3;
+    const mabx = ax + bx >> 1;
+    const maby = ay + by >> 1;
+    const mbcx = bx + cx >> 1;
+    const mbcy = by + cy >> 1;
+    const mcax = cx + ax >> 1;
+    const mcay = cy + ay >> 1;
+    if (quad === 0) {
+      bx = mabx;
+      by = maby;
+      cx = mcax;
+      cy = mcay;
+    } else if (quad === 1) {
+      ax = mabx;
+      ay = maby;
+      cx = mbcx;
+      cy = mbcy;
+    } else if (quad === 2) {
+      ax = mcax;
+      ay = mcay;
+      bx = mbcx;
+      by = mbcy;
+    } else {
+      ax = mabx;
+      ay = maby;
+      bx = mbcx;
+      by = mbcy;
+      cx = mcax;
+      cy = mcay;
+    }
+  }
+  const x = ax < bx ? ax < cx ? ax : cx : bx < cx ? bx : cx;
+  const y = ay < by ? ay < cy ? ay : cy : by < cy ? by : cy;
+  const up = ax + bx + cx - 3 * x === 1 ? 1 : 0;
+  return x << 16 | y << 1 | up;
+}
+function gridToMortonInt(x, y, up, resolution) {
+  let cx = x;
+  let cy = y;
+  let cup = up;
+  let morton = 0;
+  for (let r = resolution - 1; r >= 0; r--) {
+    const h = 1 << r;
+    const z = cx + cy + (cup ? 0 : 1);
+    let quad;
+    if (z < h) {
+      quad = 0;
+    } else if (cx >= h) {
+      quad = 1;
+      cx -= h;
+    } else if (cy >= h) {
+      quad = 2;
+      cy -= h;
+    } else {
+      quad = 3;
+      const nx = z - h;
+      const ny = h - 1 - cx;
+      cx = nx;
+      cy = ny;
+      cup = !cup;
+    }
+    morton = morton << 2 | quad;
+  }
+  return morton;
 }
 function mortonToCorners(morton, resolution) {
-  let a = [0, 0];
-  let b = [1, 0];
-  let c = [0, 1];
+  let ax = 0;
+  let ay = 0;
+  let bx = 1;
+  let by = 0;
+  let cx = 0;
+  let cy = 1;
+  const mortonNum = Number(morton);
   for (let r = resolution - 1; r >= 0; r--) {
-    const shift = BigInt(r * 2);
-    const quad = Number(morton >> shift & 0x03n);
-    const mab = [(a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5];
-    const mbc = [(b[0] + c[0]) * 0.5, (b[1] + c[1]) * 0.5];
-    const mca = [(c[0] + a[0]) * 0.5, (c[1] + a[1]) * 0.5];
+    const quad = mortonNum >>> r * 2 & 3;
+    const mabx = (ax + bx) * 0.5;
+    const maby = (ay + by) * 0.5;
+    const mbcx = (bx + cx) * 0.5;
+    const mbcy = (by + cy) * 0.5;
+    const mcax = (cx + ax) * 0.5;
+    const mcay = (cy + ay) * 0.5;
     if (quad === 0) {
-      b = mab;
-      c = mca;
+      bx = mabx;
+      by = maby;
+      cx = mcax;
+      cy = mcay;
     } else if (quad === 1) {
-      a = mab;
-      c = mbc;
+      ax = mabx;
+      ay = maby;
+      cx = mbcx;
+      cy = mbcy;
     } else if (quad === 2) {
-      a = mca;
-      b = mbc;
+      ax = mcax;
+      ay = mcay;
+      bx = mbcx;
+      by = mbcy;
     } else {
-      a = mab;
-      b = mbc;
-      c = mca;
+      ax = mabx;
+      ay = maby;
+      bx = mbcx;
+      by = mbcy;
+      cx = mcax;
+      cy = mcay;
     }
   }
-  return [a, b, c];
+  return [
+    [ax, ay],
+    [bx, by],
+    [cx, cy]
+  ];
 }
 function cellToParent(id, targetResolution) {
-  const { face, resolution, morton } = unpackTriHexId(id);
+  validateCellId(id);
+  const hi = Number(id >> 32n);
+  const face = hi >>> 26 & 31;
+  const resolution = hi >>> 22 & 15;
   const targetRes = targetResolution ?? resolution - 1;
   validateResolution(targetRes);
   if (targetRes > resolution) {
@@ -590,85 +983,212 @@ function cellToParent(id, targetResolution) {
       `Target resolution ${targetRes} must be <= current resolution ${resolution}`
     );
   }
-  const diff = BigInt(resolution - targetRes);
-  const parentMorton = morton >> diff * 2n;
-  return packTriHexId(face, targetRes, parentMorton);
+  if ((hi & 2097152) !== 0) {
+    return packTriHexId(
+      face,
+      targetRes,
+      (id & BIT_LAYOUT.MORTON_MASK) >> BigInt((resolution - targetRes) * 2)
+    );
+  }
+  const lo = Number(id & LOW32_MASK2);
+  return PRIMAL_PREFIX[face * 16 + targetRes] | BigInt(lo >>> (resolution - targetRes) * 2);
 }
 function cellToChildrenRange(id, targetResolution) {
-  const { face, resolution, morton } = unpackTriHexId(id);
+  validateCellId(id);
+  const hi = Number(id >> 32n);
+  const face = hi >>> 26 & 31;
+  const resolution = hi >>> 22 & 15;
   validateResolution(targetResolution);
   if (targetResolution < resolution) {
     throw new RangeError(
       `Target resolution ${targetResolution} must be >= current resolution ${resolution}`
     );
   }
-  const diff = BigInt(targetResolution - resolution);
-  const startMorton = morton << diff * 2n;
-  const count = 1n << diff * 2n;
-  const endMorton = startMorton + count - 1n;
+  const delta2 = (targetResolution - resolution) * 2;
+  if ((hi & 2097152) !== 0) {
+    const shift = BigInt(delta2);
+    const startMorton2 = (id & BIT_LAYOUT.MORTON_MASK) << shift;
+    const endMorton2 = startMorton2 + (1n << shift) - 1n;
+    return {
+      start: packTriHexId(face, targetResolution, startMorton2),
+      end: packTriHexId(face, targetResolution, endMorton2)
+    };
+  }
+  const lo = Number(id & LOW32_MASK2);
+  const prefix = PRIMAL_PREFIX[face * 16 + targetResolution];
+  const startMorton = lo << delta2;
+  const endMorton = startMorton + ((1 << delta2) - 1);
   return {
-    start: packTriHexId(face, targetResolution, startMorton),
-    end: packTriHexId(face, targetResolution, endMorton)
+    start: prefix | BigInt(startMorton),
+    end: prefix | BigInt(endMorton)
   };
 }
 function cellToChildren(id, targetResolution) {
-  const { resolution } = unpackTriHexId(id);
+  validateCellId(id);
+  const hi = Number(id >> 32n);
+  const face = hi >>> 26 & 31;
+  const resolution = hi >>> 22 & 15;
   const targetRes = targetResolution ?? resolution + 1;
-  const range = cellToChildrenRange(id, targetRes);
-  const children = [];
-  for (let childId = range.start; childId <= range.end; childId++) {
-    children.push(childId);
+  validateResolution(targetRes);
+  if (targetRes < resolution) {
+    throw new RangeError(
+      `Target resolution ${targetRes} must be >= current resolution ${resolution}`
+    );
+  }
+  if ((hi & 2097152) !== 0) {
+    const range = cellToChildrenRange(id, targetRes);
+    const count2 = Number(range.end - range.start + 1n);
+    const children2 = new Array(count2);
+    let childId = range.start;
+    for (let i = 0; i < count2; i++) {
+      children2[i] = childId++;
+    }
+    return children2;
+  }
+  const delta2 = (targetRes - resolution) * 2;
+  const count = 1 << delta2;
+  const lo = Number(id & LOW32_MASK2);
+  const prefix = PRIMAL_PREFIX[face * 16 + targetRes];
+  const base = lo << delta2;
+  const children = new Array(count);
+  for (let i = 0; i < count; i++) {
+    children[i] = prefix | BigInt(base + i);
   }
   return children;
 }
 function cellToLatLng(id) {
-  const { face, resolution, morton } = unpackTriHexId(id);
-  const [a, b, c] = mortonToCorners(morton, resolution);
-  const u = (a[0] + b[0] + c[0]) / 3;
-  const v = (a[1] + b[1] + c[1]) / 3;
-  return inverseProjectFromFace(face, u, v);
+  validateCellId(id);
+  const hi = Number(id >> 32n);
+  const lo = Number(id & LOW32_MASK2);
+  const face = hi >>> 26 & 31;
+  const resolution = hi >>> 22 & 15;
+  if ((hi & 2097152) !== 0) {
+    const I = (hi & 1023) << 6 | lo >>> 26;
+    const J = lo >>> 10 & 65535;
+    const N = 1 << resolution;
+    return inverseProjectFromFace(face, I / N, J / N);
+  }
+  let ax = 0;
+  let ay = 0;
+  let bx = 1;
+  let by = 0;
+  let cx = 0;
+  let cy = 1;
+  for (let r = resolution - 1; r >= 0; r--) {
+    const quad = lo >>> r * 2 & 3;
+    const mabx = (ax + bx) * 0.5;
+    const maby = (ay + by) * 0.5;
+    const mbcx = (bx + cx) * 0.5;
+    const mbcy = (by + cy) * 0.5;
+    const mcax = (cx + ax) * 0.5;
+    const mcay = (cy + ay) * 0.5;
+    if (quad === 0) {
+      bx = mabx;
+      by = maby;
+      cx = mcax;
+      cy = mcay;
+    } else if (quad === 1) {
+      ax = mabx;
+      ay = maby;
+      cx = mbcx;
+      cy = mbcy;
+    } else if (quad === 2) {
+      ax = mcax;
+      ay = mcay;
+      bx = mbcx;
+      by = mbcy;
+    } else {
+      ax = mabx;
+      ay = maby;
+      bx = mbcx;
+      by = mbcy;
+      cx = mcax;
+      cy = mcay;
+    }
+  }
+  return inverseProjectFromFace(face, (ax + bx + cx) / 3, (ay + by + cy) / 3);
 }
 function cellToBoundary(id) {
-  const { face, resolution, morton } = unpackTriHexId(id);
-  const [a, b, c] = mortonToCorners(morton, resolution);
+  validateCellId(id);
+  const hi = Number(id >> 32n);
+  const lo = Number(id & LOW32_MASK2);
+  const face = hi >>> 26 & 31;
+  const resolution = hi >>> 22 & 15;
+  let ax = 0;
+  let ay = 0;
+  let bx = 1;
+  let by = 0;
+  let cx = 0;
+  let cy = 1;
+  for (let r = resolution - 1; r >= 0; r--) {
+    const quad = lo >>> r * 2 & 3;
+    const mabx = (ax + bx) * 0.5;
+    const maby = (ay + by) * 0.5;
+    const mbcx = (bx + cx) * 0.5;
+    const mbcy = (by + cy) * 0.5;
+    const mcax = (cx + ax) * 0.5;
+    const mcay = (cy + ay) * 0.5;
+    if (quad === 0) {
+      bx = mabx;
+      by = maby;
+      cx = mcax;
+      cy = mcay;
+    } else if (quad === 1) {
+      ax = mabx;
+      ay = maby;
+      cx = mbcx;
+      cy = mbcy;
+    } else if (quad === 2) {
+      ax = mcax;
+      ay = mcay;
+      bx = mbcx;
+      by = mbcy;
+    } else {
+      ax = mabx;
+      ay = maby;
+      bx = mbcx;
+      by = mbcy;
+      cx = mcax;
+      cy = mcay;
+    }
+  }
   return [
-    inverseProjectFromFace(face, a[0], a[1]),
-    inverseProjectFromFace(face, b[0], b[1]),
-    inverseProjectFromFace(face, c[0], c[1])
+    inverseProjectFromFace(face, ax, ay),
+    inverseProjectFromFace(face, bx, by),
+    inverseProjectFromFace(face, cx, cy)
   ];
 }
 var getCellBoundary = cellToBoundary;
 
 // src/adjacency.ts
+var LOW32_MASK3 = 0xffffffffn;
 var MAX_CELL_RING_RADIUS = 15;
 function getCellNeighbors(id) {
   validateCellId(id);
-  const { face, resolution, morton } = unpackTriHexId(id);
+  const hi = Number(id >> 32n);
+  const face = hi >>> 26 & 31;
+  const resolution = hi >>> 22 & 15;
   if (resolution === 0) {
     const [n0] = FACE_EDGE_NEIGHBORS[face][0];
     const [n1] = FACE_EDGE_NEIGHBORS[face][1];
     const [n2] = FACE_EDGE_NEIGHBORS[face][2];
     return [packTriHexId(n0, 0, 0n), packTriHexId(n1, 0, 0n), packTriHexId(n2, 0, 0n)];
   }
-  const [a, b, c] = mortonToCorners(morton, resolution);
-  const centerU = (a[0] + b[0] + c[0]) / 3;
-  const centerV = (a[1] + b[1] + c[1]) / 3;
-  const edges = [
-    [a, b],
-    [b, c],
-    [c, a]
-  ];
-  const neighbors = [];
-  for (let e = 0; e < 3; e++) {
-    const [p1, p2] = edges[e];
-    const midU = (p1[0] + p2[0]) * 0.5;
-    const midV = (p1[1] + p2[1]) * 0.5;
-    const onB0 = p1[1] < 1e-12 && p2[1] < 1e-12;
-    const onB1 = Math.abs(p1[0] + p1[1] - 1) < 1e-12 && Math.abs(p2[0] + p2[1] - 1) < 1e-12;
-    const onB2 = p1[0] < 1e-12 && p2[0] < 1e-12;
+  const N = 1 << resolution;
+  const g = mortonToGridInt(id & LOW32_MASK3, resolution);
+  const { ax, ay, bx, by, cx, cy, up } = g;
+  const nUp = !up;
+  const nRem = nUp ? 1 : 2;
+  const facePrefix = PRIMAL_PREFIX[face * 16 + resolution];
+  const neighborForEdge = (p1x, p1y, p2x, p2y, oppx, oppy) => {
+    const onB0 = p1y === 0 && p2y === 0;
+    const onB1 = p1x + p1y === N && p2x + p2y === N;
+    const onB2 = p1x === 0 && p2x === 0;
     if (onB0 || onB1 || onB2) {
       const faceEdge = onB0 ? 0 : onB1 ? 1 : 2;
       const [nFace, nEdge] = FACE_EDGE_NEIGHBORS[face][faceEdge];
+      const midU = (p1x + p2x) / (2 * N);
+      const midV = (p1y + p2y) / (2 * N);
       let t = 0;
       if (faceEdge === 0) {
         t = midU;
@@ -690,37 +1210,75 @@ function getCellNeighbors(id) {
         nU = 0;
         nV = 1 - nT;
       }
-      const eps = 1e-5 / (1 << resolution);
+      const eps = 1e-5 / N;
       const stepU = nU + (1 / 3 - nU) * eps;
       const stepV = nV + (1 / 3 - nV) * eps;
-      const { morton: nMorton } = barycentricToMorton(stepU, stepV, resolution);
-      neighbors.push(packTriHexId(nFace, resolution, nMorton));
-    } else {
-      const dirU = midU - centerU;
-      const dirV = midV - centerV;
-      const eps = 1e-4;
-      const targetU = midU + dirU * eps;
-      const targetV = midV + dirV * eps;
-      const { morton: nMorton } = barycentricToMorton(targetU, targetV, resolution);
-      neighbors.push(packTriHexId(face, resolution, nMorton));
+      const nMorton = barycentricToMortonInt(stepU, stepV, resolution);
+      return PRIMAL_PREFIX[nFace * 16 + resolution] | BigInt(nMorton);
     }
-  }
-  return [neighbors[0], neighbors[1], neighbors[2]];
+    const sumU = 2 * (p1x + p2x) - oppx;
+    const sumV = 2 * (p1y + p2y) - oppy;
+    const nx = (sumU - nRem) / 3;
+    const ny = (sumV - nRem) / 3;
+    return facePrefix | BigInt(gridToMortonInt(nx, ny, nUp, resolution));
+  };
+  return [
+    neighborForEdge(ax, ay, bx, by, cx, cy),
+    neighborForEdge(bx, by, cx, cy, ax, ay),
+    neighborForEdge(cx, cy, ax, ay, bx, by)
+  ];
 }
 function cellDisk(originId, radius) {
   validateCellId(originId);
   validateRadius(radius, MAX_CELL_RING_RADIUS);
   if (radius === 0) return [originId];
-  const visited = /* @__PURE__ */ new Set([originId.toString()]);
+  const hi = Number(originId >> 32n);
+  const resolution = hi >>> 22 & 15;
+  if (resolution > 0 && (hi & 2097152) === 0) {
+    const face = hi >>> 26 & 31;
+    const N = 1 << resolution;
+    const g = mortonToGridInt(originId & LOW32_MASK3, resolution);
+    const x0 = g.x;
+    const y0 = g.y;
+    const z0 = x0 + y0 + (g.up ? 0 : 1);
+    if (x0 >= radius && y0 >= radius && N - 1 - z0 >= radius) {
+      const facePrefix = PRIMAL_PREFIX[face * 16 + resolution];
+      const total = 1 + 3 * radius * (radius + 1) / 2;
+      const cells2 = new Array(total);
+      cells2[0] = originId;
+      let idx = 1;
+      for (let dx = -radius; dx <= radius; dx++) {
+        const adx = dx < 0 ? -dx : dx;
+        const x = x0 + dx;
+        const maxDy = radius - adx;
+        for (let dy = -maxDy; dy <= maxDy; dy++) {
+          const ady = dy < 0 ? -dy : dy;
+          const y = y0 + dy;
+          const baseDist = adx + ady;
+          const dzUp = x + y - z0;
+          const dUp = baseDist + (dzUp < 0 ? -dzUp : dzUp);
+          if (dUp > 0 && dUp <= radius) {
+            cells2[idx++] = facePrefix | BigInt(gridToMortonInt(x, y, true, resolution));
+          }
+          const dzDn = x + y + 1 - z0;
+          const dDn = baseDist + (dzDn < 0 ? -dzDn : dzDn);
+          if (dDn > 0 && dDn <= radius) {
+            cells2[idx++] = facePrefix | BigInt(gridToMortonInt(x, y, false, resolution));
+          }
+        }
+      }
+      return cells2;
+    }
+  }
+  const visited = /* @__PURE__ */ new Set([originId]);
   let frontier = [originId];
   const cells = [originId];
   for (let distance = 1; distance <= radius; distance++) {
     const next = [];
     for (const cell of frontier) {
       for (const neighbour of getCellNeighbors(cell)) {
-        const key = neighbour.toString();
-        if (!visited.has(key)) {
-          visited.add(key);
+        if (!visited.has(neighbour)) {
+          visited.add(neighbour);
           next.push(neighbour);
           cells.push(neighbour);
         }
@@ -733,19 +1291,50 @@ function cellDisk(originId, radius) {
 var getCellDisk = cellDisk;
 
 // src/hex-dual.ts
+var LOW32_MASK4 = 0xffffffffn;
+var RAD2DEG2 = 180 / Math.PI;
+var TWO_PI = Math.PI * 2;
+var _vBuf = new Float64Array(21);
+var _ccBuf = new Float64Array(18);
+var _angBuf = new Float64Array(6);
+function computeCircumcenterInto(vBuf, iA, iB, iC, out, outIdx) {
+  const ax = vBuf[iA];
+  const ay = vBuf[iA + 1];
+  const az = vBuf[iA + 2];
+  const e1x = vBuf[iB] - ax;
+  const e1y = vBuf[iB + 1] - ay;
+  const e1z = vBuf[iB + 2] - az;
+  const e2x = vBuf[iC] - ax;
+  const e2y = vBuf[iC + 1] - ay;
+  const e2z = vBuf[iC + 2] - az;
+  let nx = e1y * e2z - e1z * e2y;
+  let ny = e1z * e2x - e1x * e2z;
+  let nz = e1x * e2y - e1y * e2x;
+  const len = Math.hypot(nx, ny, nz);
+  if (len < 1e-15) {
+    out[outIdx] = ax;
+    out[outIdx + 1] = ay;
+    out[outIdx + 2] = az;
+    return;
+  }
+  nx /= len;
+  ny /= len;
+  nz /= len;
+  if (nx * ax + ny * ay + nz * az < 0) {
+    nx = -nx;
+    ny = -ny;
+    nz = -nz;
+  }
+  out[outIdx] = nx;
+  out[outIdx + 1] = ny;
+  out[outIdx + 2] = nz;
+}
 var MAX_HEX_RING_RADIUS = 15;
-var DUAL_MODE_BIT = 1n << 53n;
 var I_SHIFT = 26n;
 var J_SHIFT = 10n;
 var COORD_MASK = 0xffffn;
 function packDualCellId(face, resolution, I, J) {
-  let id = 0n;
-  id |= (BigInt(face) & 0x1fn) << BIT_LAYOUT.FACE_SHIFT;
-  id |= (BigInt(resolution) & 0x0fn) << BIT_LAYOUT.RES_SHIFT;
-  id |= DUAL_MODE_BIT;
-  id |= (BigInt(I) & COORD_MASK) << I_SHIFT;
-  id |= (BigInt(J) & COORD_MASK) << J_SHIFT;
-  return id;
+  return DUAL_PREFIX[face * 16 + resolution] | BigInt(I & 65535) << I_SHIFT | BigInt((J & 65535) << 10);
 }
 function isDualCellId(id) {
   return (id >> 53n & 1n) === 1n;
@@ -933,6 +1522,24 @@ function getFaceTrianglesTouching(N, I, J) {
 }
 function getCircumcentersForVertex(face, resolution, I, J) {
   const N = 1 << resolution;
+  const invN = 1 / N;
+  if (I > 0 && J > 0 && I + J < N) {
+    const p0 = faceBarycentricToVector3D(face, I * invN, J * invN);
+    const p1 = faceBarycentricToVector3D(face, (I + 1) * invN, J * invN);
+    const p2 = faceBarycentricToVector3D(face, I * invN, (J + 1) * invN);
+    const p3 = faceBarycentricToVector3D(face, (I - 1) * invN, (J + 1) * invN);
+    const p4 = faceBarycentricToVector3D(face, (I - 1) * invN, J * invN);
+    const p5 = faceBarycentricToVector3D(face, I * invN, (J - 1) * invN);
+    const p6 = faceBarycentricToVector3D(face, (I + 1) * invN, (J - 1) * invN);
+    return [
+      sphericalCircumcenter(p0, p1, p2),
+      sphericalCircumcenter(p0, p2, p3),
+      sphericalCircumcenter(p0, p3, p4),
+      sphericalCircumcenter(p0, p4, p5),
+      sphericalCircumcenter(p0, p5, p6),
+      sphericalCircumcenter(p0, p6, p1)
+    ];
+  }
   const isC0 = I === 0 && J === 0;
   const isC1 = I === N && J === 0;
   const isC2 = I === 0 && J === N;
@@ -1169,55 +1776,203 @@ function resolveCanonicalDualVertex(id) {
   const can = getCanonicalVertex(face, resolution, I, J);
   return { face: can.face, resolution, I: can.I, J: can.J, isCorner: can.isCorner };
 }
-function getHexDual(id) {
+function dualCellToLatLng(id) {
+  validateCellId(id);
+  const hi = Number(id >> 32n);
+  if ((hi & 2097152) !== 0) {
+    const lo = Number(id & LOW32_MASK4);
+    const face = hi >>> 26 & 31;
+    const resolution = hi >>> 22 & 15;
+    const I = (hi & 1023) << 6 | lo >>> 26;
+    const J = lo >>> 10 & 65535;
+    const N2 = 1 << resolution;
+    return inverseProjectFromFace(face, I / N2, J / N2);
+  }
   const can = resolveCanonicalDualVertex(id);
   const N = 1 << can.resolution;
-  const centerGeo = inverseProjectFromFace(can.face, can.I / N, can.J / N);
-  const center3D = geoToVector3D(centerGeo.lat, centerGeo.lng);
-  const circumcenters = getCircumcentersForVertex(can.face, can.resolution, can.I, can.J);
-  const ordered3D = orderCyclic(center3D, circumcenters);
-  const boundary = ordered3D.map(vector3DToGeo);
-  const neighborVerts = getNeighborVertices(can.face, can.resolution, can.I, can.J);
-  const neighborIds = neighborVerts.map(
-    (nv) => packDualCellId(nv.face, can.resolution, nv.I, nv.J)
-  );
+  return inverseProjectFromFace(can.face, can.I / N, can.J / N);
+}
+function getHexDual(id) {
+  const can = resolveCanonicalDualVertex(id);
   const canonicalDualId = packDualCellId(can.face, can.resolution, can.I, can.J);
-  const isPentagon2 = circumcenters.length === 5;
-  const degree = isPentagon2 ? 5 : 6;
+  const N = 1 << can.resolution;
+  const centerGeo = inverseProjectFromFace(can.face, can.I / N, can.J / N);
+  const boundary = getHexDualBoundary(canonicalDualId);
+  const neighborIds = getHexNeighbors(canonicalDualId);
+  const isPentagon2 = boundary.length === 5;
   return {
     id: canonicalDualId,
     center: centerGeo,
     boundary,
     neighbors: neighborIds,
     isPentagon: isPentagon2,
-    degree
+    degree: isPentagon2 ? 5 : 6
   };
 }
 function getHexNeighbors(id) {
+  validateCellId(id);
+  const hi = Number(id >> 32n);
+  if ((hi & 2097152) !== 0) {
+    const lo = Number(id & LOW32_MASK4);
+    const face = hi >>> 26 & 31;
+    const resolution = hi >>> 22 & 15;
+    const I = (hi & 1023) << 6 | lo >>> 26;
+    const J = lo >>> 10 & 65535;
+    const N = 1 << resolution;
+    if (I > 1 && J > 1 && I + J < N - 1) {
+      const prefix = DUAL_PREFIX[face * 16 + resolution];
+      return [
+        prefix | BigInt(I + 1) << I_SHIFT | BigInt(J << 10),
+        prefix | BigInt(I) << I_SHIFT | BigInt(J + 1 << 10),
+        prefix | BigInt(I - 1) << I_SHIFT | BigInt(J + 1 << 10),
+        prefix | BigInt(I - 1) << I_SHIFT | BigInt(J << 10),
+        prefix | BigInt(I) << I_SHIFT | BigInt(J - 1 << 10),
+        prefix | BigInt(I + 1) << I_SHIFT | BigInt(J - 1 << 10)
+      ];
+    }
+  }
   const can = resolveCanonicalDualVertex(id);
   const neighborVerts = getNeighborVertices(can.face, can.resolution, can.I, can.J);
-  return neighborVerts.map((nv) => packDualCellId(nv.face, can.resolution, nv.I, nv.J));
+  const out = new Array(neighborVerts.length);
+  for (let i = 0; i < neighborVerts.length; i++) {
+    const nv = neighborVerts[i];
+    out[i] = packDualCellId(nv.face, can.resolution, nv.I, nv.J);
+  }
+  return out;
 }
 function getHexDualBoundary(id) {
-  const dual = getHexDual(id);
-  return dual.boundary;
+  validateCellId(id);
+  const hi = Number(id >> 32n);
+  if ((hi & 2097152) !== 0) {
+    const lo = Number(id & LOW32_MASK4);
+    const face = hi >>> 26 & 31;
+    const resolution = hi >>> 22 & 15;
+    const I = (hi & 1023) << 6 | lo >>> 26;
+    const J = lo >>> 10 & 65535;
+    const N2 = 1 << resolution;
+    if (I > 0 && J > 0 && I + J < N2) {
+      const invN = 1 / N2;
+      faceBarycentricToXYZInto(face, I * invN, J * invN, _vBuf, 0);
+      faceBarycentricToXYZInto(face, (I + 1) * invN, J * invN, _vBuf, 3);
+      faceBarycentricToXYZInto(face, I * invN, (J + 1) * invN, _vBuf, 6);
+      faceBarycentricToXYZInto(face, (I - 1) * invN, (J + 1) * invN, _vBuf, 9);
+      faceBarycentricToXYZInto(face, (I - 1) * invN, J * invN, _vBuf, 12);
+      faceBarycentricToXYZInto(face, I * invN, (J - 1) * invN, _vBuf, 15);
+      faceBarycentricToXYZInto(face, (I + 1) * invN, (J - 1) * invN, _vBuf, 18);
+      computeCircumcenterInto(_vBuf, 0, 3, 6, _ccBuf, 0);
+      computeCircumcenterInto(_vBuf, 0, 6, 9, _ccBuf, 3);
+      computeCircumcenterInto(_vBuf, 0, 9, 12, _ccBuf, 6);
+      computeCircumcenterInto(_vBuf, 0, 12, 15, _ccBuf, 9);
+      computeCircumcenterInto(_vBuf, 0, 15, 18, _ccBuf, 12);
+      computeCircumcenterInto(_vBuf, 0, 18, 3, _ccBuf, 15);
+      const cx = _vBuf[0];
+      const cy = _vBuf[1];
+      const cz = _vBuf[2];
+      let ux;
+      let uy;
+      let uz;
+      if (Math.abs(cx) < 0.9) {
+        ux = 1 - cx * cx;
+        uy = -cx * cy;
+        uz = -cx * cz;
+      } else {
+        ux = -cy * cx;
+        uy = 1 - cy * cy;
+        uz = -cy * cz;
+      }
+      const uLen = Math.hypot(ux, uy, uz);
+      ux /= uLen;
+      uy /= uLen;
+      uz /= uLen;
+      const vx = cy * uz - cz * uy;
+      const vy = cz * ux - cx * uz;
+      const vz = cx * uy - cy * ux;
+      let minIdx = 0;
+      let minAng = Infinity;
+      for (let k = 0; k < 6; k++) {
+        const o = k * 3;
+        const px = _ccBuf[o];
+        const py = _ccBuf[o + 1];
+        const pz = _ccBuf[o + 2];
+        const ang = Math.atan2(px * vx + py * vy + pz * vz, px * ux + py * uy + pz * uz);
+        _angBuf[k] = ang;
+        if (ang < minAng) {
+          minAng = ang;
+          minIdx = k;
+        }
+      }
+      const nextIdx = (minIdx + 1) % 6;
+      const prevIdx = (minIdx + 5) % 6;
+      const dNext = (_angBuf[nextIdx] - minAng + TWO_PI) % TWO_PI;
+      const dPrev = (_angBuf[prevIdx] - minAng + TWO_PI) % TWO_PI;
+      const step = dNext <= dPrev ? 1 : 5;
+      const out2 = new Array(6);
+      let idx = minIdx;
+      for (let k = 0; k < 6; k++) {
+        const o = idx * 3;
+        const pz = _ccBuf[o + 2];
+        const czClamped = pz < -1 ? -1 : pz > 1 ? 1 : pz;
+        out2[k] = {
+          lat: Math.asin(czClamped) * RAD2DEG2,
+          lng: Math.atan2(_ccBuf[o + 1], _ccBuf[o]) * RAD2DEG2
+        };
+        idx = (idx + step) % 6;
+      }
+      return out2;
+    }
+  }
+  const can = resolveCanonicalDualVertex(id);
+  const N = 1 << can.resolution;
+  const center3D = can.I > 0 && can.J > 0 && can.I + can.J < N ? faceBarycentricToVector3D(can.face, can.I / N, can.J / N) : (() => {
+    const g = inverseProjectFromFace(can.face, can.I / N, can.J / N);
+    return geoToVector3D(g.lat, g.lng);
+  })();
+  const circumcenters = getCircumcentersForVertex(can.face, can.resolution, can.I, can.J);
+  const ordered3D = orderCyclic(center3D, circumcenters);
+  const out = new Array(ordered3D.length);
+  for (let i = 0; i < ordered3D.length; i++) {
+    out[i] = vector3DToGeo(ordered3D[i]);
+  }
+  return out;
 }
+var HEX_DIR_I = [1, 0, -1, -1, 0, 1];
+var HEX_DIR_J = [0, 1, 1, 0, -1, -1];
 function hexRing(originId, radius) {
   validateCellId(originId);
   validateRadius(radius, MAX_HEX_RING_RADIUS);
-  const dual = getHexDual(originId);
-  const rootId = dual.id;
+  const can = resolveCanonicalDualVertex(originId);
+  const rootId = packDualCellId(can.face, can.resolution, can.I, can.J);
   if (radius === 0) return [rootId];
-  const visited = /* @__PURE__ */ new Set([rootId.toString()]);
+  const N = 1 << can.resolution;
+  if (can.I > radius && can.J > radius && can.I + can.J < N - radius) {
+    const total = 1 + 3 * radius * (radius + 1);
+    const cells2 = new Array(total);
+    cells2[0] = rootId;
+    let idx = 1;
+    for (let ring = 1; ring <= radius; ring++) {
+      let curI = can.I + HEX_DIR_I[4] * ring;
+      let curJ = can.J + HEX_DIR_J[4] * ring;
+      for (let side = 0; side < 6; side++) {
+        const stepI = HEX_DIR_I[side];
+        const stepJ = HEX_DIR_J[side];
+        for (let step = 0; step < ring; step++) {
+          cells2[idx++] = packDualCellId(can.face, can.resolution, curI, curJ);
+          curI += stepI;
+          curJ += stepJ;
+        }
+      }
+    }
+    return cells2;
+  }
+  const visited = /* @__PURE__ */ new Set([rootId]);
   let frontier = [rootId];
   const cells = [rootId];
   for (let distance = 1; distance <= radius; distance++) {
     const next = [];
     for (const cell of frontier) {
       for (const neighbour of getHexNeighbors(cell)) {
-        const key = neighbour.toString();
-        if (!visited.has(key)) {
-          visited.add(key);
+        if (!visited.has(neighbour)) {
+          visited.add(neighbour);
           next.push(neighbour);
           cells.push(neighbour);
         }
@@ -1278,25 +2033,73 @@ function getCellFace(id) {
 function latLngToDualCell(lat, lng, resolution) {
   validateCoordinates(lat, lng);
   validateResolution(resolution);
-  const P = geoToVector3D(lat, lng);
-  const proj = projectToFace(P);
-  const { morton } = barycentricToMorton(proj.u, proj.v, resolution);
-  const corners = mortonToCorners(morton, resolution);
+  projectGeoToFaceScratch(lat, lng);
+  const face = PROJ_SCRATCH[0];
+  const u = PROJ_SCRATCH[1];
+  const v = PROJ_SCRATCH[2];
+  const px = PROJ_SCRATCH[3];
+  const py = PROJ_SCRATCH[4];
+  const pz = PROJ_SCRATCH[5];
   const N = 1 << resolution;
-  let bestCorner = corners[0];
-  let maxDot = -Infinity;
-  for (const [cu, cv] of corners) {
-    const geo = inverseProjectFromFace(proj.face, cu, cv);
-    const vec = geoToVector3D(geo.lat, geo.lng);
-    const dot = dotProduct(P, vec);
-    if (dot > maxDot) {
-      maxDot = dot;
-      bestCorner = [cu, cv];
+  const invN = 1 / N;
+  const su = u * N;
+  const sv = v * N;
+  let i0 = Math.floor(su);
+  let j0 = Math.floor(sv);
+  if (i0 < 0) i0 = 0;
+  if (j0 < 0) j0 = 0;
+  if (i0 >= N) i0 = N - 1;
+  if (j0 >= N) j0 = N - 1;
+  if (i0 + j0 >= N) {
+    if (su - i0 <= sv - j0) {
+      i0 = Math.max(0, N - 1 - j0);
+    } else {
+      j0 = Math.max(0, N - 1 - i0);
     }
   }
-  const I = Math.round(bestCorner[0] * N);
-  const J = Math.round(bestCorner[1] * N);
-  const can = getCanonicalVertex(proj.face, resolution, I, J);
+  let c0i;
+  let c0j;
+  let c1i;
+  let c1j;
+  let c2i;
+  let c2j;
+  if (su - i0 + (sv - j0) <= 1 || i0 + j0 === N - 1) {
+    c0i = i0;
+    c0j = j0;
+    c1i = i0 + 1;
+    c1j = j0;
+    c2i = i0;
+    c2j = j0 + 1;
+  } else {
+    c0i = i0 + 1;
+    c0j = j0;
+    c1i = i0 + 1;
+    c1j = j0 + 1;
+    c2i = i0;
+    c2j = j0 + 1;
+  }
+  faceBarycentricToXYZInto(face, c0i * invN, c0j * invN, _vBuf, 0);
+  faceBarycentricToXYZInto(face, c1i * invN, c1j * invN, _vBuf, 3);
+  faceBarycentricToXYZInto(face, c2i * invN, c2j * invN, _vBuf, 6);
+  const d0 = px * _vBuf[0] + py * _vBuf[1] + pz * _vBuf[2];
+  const d1 = px * _vBuf[3] + py * _vBuf[4] + pz * _vBuf[5];
+  const d2 = px * _vBuf[6] + py * _vBuf[7] + pz * _vBuf[8];
+  let bestI = c0i;
+  let bestJ = c0j;
+  let maxDot = d0;
+  if (d1 > maxDot) {
+    maxDot = d1;
+    bestI = c1i;
+    bestJ = c1j;
+  }
+  if (d2 > maxDot) {
+    bestI = c2i;
+    bestJ = c2j;
+  }
+  if (bestI > 0 && bestJ > 0 && bestI + bestJ < N) {
+    return DUAL_PREFIX[face * 16 + resolution] | BigInt(bestI) << I_SHIFT | BigInt(bestJ << 10);
+  }
+  const can = getCanonicalVertex(face, resolution, bestI, bestJ);
   return packDualCellId(can.face, resolution, can.I, can.J);
 }
 function primalToDualCells(id) {
@@ -1736,20 +2539,20 @@ function cellsToConvexHull(cells, options = {}) {
 }
 
 // src/grid-traversal.ts
+var LOW32_MASK5 = 0xffffffffn;
 function cellDiskDistances(originId, radius) {
   validateCellId(originId);
   validateRadius(radius, MAX_CELL_RING_RADIUS);
   const result = [[originId]];
   if (radius === 0) return result;
-  const visited = /* @__PURE__ */ new Set([originId.toString()]);
+  const visited = /* @__PURE__ */ new Set([originId]);
   let frontier = [originId];
   for (let distance = 1; distance <= radius; distance++) {
     const next = [];
     for (const cell of frontier) {
       for (const neighbour of getCellNeighbors(cell)) {
-        const key = neighbour.toString();
-        if (!visited.has(key)) {
-          visited.add(key);
+        if (!visited.has(neighbour)) {
+          visited.add(neighbour);
           next.push(neighbour);
         }
       }
@@ -1762,19 +2565,18 @@ function cellDiskDistances(originId, radius) {
 function hexRingDistances(originId, radius) {
   validateCellId(originId);
   validateRadius(radius, MAX_HEX_RING_RADIUS);
-  const dual = getHexDual(originId);
-  const rootId = dual.id;
+  const can = resolveCanonicalDualVertex(originId);
+  const rootId = packDualCellId(can.face, can.resolution, can.I, can.J);
   const result = [[rootId]];
   if (radius === 0) return result;
-  const visited = /* @__PURE__ */ new Set([rootId.toString()]);
+  const visited = /* @__PURE__ */ new Set([rootId]);
   let frontier = [rootId];
   for (let distance = 1; distance <= radius; distance++) {
     const next = [];
     for (const cell of frontier) {
       for (const neighbour of getHexNeighbors(cell)) {
-        const key = neighbour.toString();
-        if (!visited.has(key)) {
-          visited.add(key);
+        if (!visited.has(neighbour)) {
+          visited.add(neighbour);
           next.push(neighbour);
         }
       }
@@ -1792,13 +2594,54 @@ function gridDistance(origin, destination, options) {
   if (origin === destination) {
     return 0;
   }
-  const isDual = isDualCellId(origin);
-  const getNeighbors = isDual ? getHexNeighbors : getCellNeighbors;
+  const hiA = Number(origin >> 32n);
+  const hiB = Number(destination >> 32n);
+  const isDual = (hiA & 2097152) !== 0;
   const maxHops = options?.maxHops ?? 500;
-  const originKey = origin.toString();
-  const destKey = destination.toString();
-  const forwardDistances = /* @__PURE__ */ new Map([[originKey, 0]]);
-  const backwardDistances = /* @__PURE__ */ new Map([[destKey, 0]]);
+  const faceA = hiA >>> 26 & 31;
+  const faceB = hiB >>> 26 & 31;
+  const res = hiA >>> 22 & 15;
+  if (faceA === faceB && res > 0) {
+    const loA = Number(origin & LOW32_MASK5);
+    const loB = Number(destination & LOW32_MASK5);
+    const N = 1 << res;
+    if (isDual) {
+      const aI = (hiA & 1023) << 6 | loA >>> 26;
+      const aJ = loA >>> 10 & 65535;
+      const bI = (hiB & 1023) << 6 | loB >>> 26;
+      const bJ = loB >>> 10 & 65535;
+      const eA = Math.min(aI, aJ, N - aI - aJ);
+      const eB = Math.min(bI, bJ, N - bI - bJ);
+      if (eA >= 1 && eB >= 1) {
+        const dI = aI - bI;
+        const dJ = aJ - bJ;
+        const dFlat = Math.max(Math.abs(dI), Math.abs(dJ), Math.abs(dI + dJ));
+        if (dFlat <= eA + eB && dFlat <= maxHops) {
+          return dFlat;
+        }
+      }
+    } else {
+      const pa = mortonNumToXYUpPacked(loA, res);
+      const pb = mortonNumToXYUpPacked(loB, res);
+      const ax = pa >>> 16;
+      const ay = pa >>> 1 & 32767;
+      const az = ax + ay + (1 - (pa & 1));
+      const bx = pb >>> 16;
+      const by = pb >>> 1 & 32767;
+      const bz = bx + by + (1 - (pb & 1));
+      const eA = Math.min(ax, ay, N - 1 - az);
+      const eB = Math.min(bx, by, N - 1 - bz);
+      if (eA >= 1 && eB >= 1) {
+        const dFlat = Math.abs(ax - bx) + Math.abs(ay - by) + Math.abs(az - bz);
+        if (dFlat <= eA + eB && dFlat <= maxHops) {
+          return dFlat;
+        }
+      }
+    }
+  }
+  const getNeighbors = isDual ? getHexNeighbors : getCellNeighbors;
+  const forwardDistances = /* @__PURE__ */ new Map([[origin, 0]]);
+  const backwardDistances = /* @__PURE__ */ new Map([[destination, 0]]);
   let forwardFrontier = [origin];
   let backwardFrontier = [destination];
   let forwardLevel = 0;
@@ -1813,14 +2656,14 @@ function gridDistance(origin, destination, options) {
       forwardLevel++;
       const nextFrontier = [];
       for (const curr of forwardFrontier) {
-        const d = forwardDistances.get(curr.toString());
+        const d = forwardDistances.get(curr);
         for (const nbr of getNeighbors(curr)) {
-          const key = nbr.toString();
-          if (backwardDistances.has(key)) {
-            return d + 1 + backwardDistances.get(key);
+          const backD = backwardDistances.get(nbr);
+          if (backD !== void 0) {
+            return d + 1 + backD;
           }
-          if (!forwardDistances.has(key)) {
-            forwardDistances.set(key, d + 1);
+          if (!forwardDistances.has(nbr)) {
+            forwardDistances.set(nbr, d + 1);
             nextFrontier.push(nbr);
           }
         }
@@ -1830,14 +2673,14 @@ function gridDistance(origin, destination, options) {
       backwardLevel++;
       const nextFrontier = [];
       for (const curr of backwardFrontier) {
-        const d = backwardDistances.get(curr.toString());
+        const d = backwardDistances.get(curr);
         for (const nbr of getNeighbors(curr)) {
-          const key = nbr.toString();
-          if (forwardDistances.has(key)) {
-            return forwardDistances.get(key) + 1 + d;
+          const fwdD = forwardDistances.get(nbr);
+          if (fwdD !== void 0) {
+            return fwdD + 1 + d;
           }
-          if (!backwardDistances.has(key)) {
-            backwardDistances.set(key, d + 1);
+          if (!backwardDistances.has(nbr)) {
+            backwardDistances.set(nbr, d + 1);
             nextFrontier.push(nbr);
           }
         }
@@ -2562,7 +3405,8 @@ function getTurnAngle(prev, curr, cand) {
 }
 
 // src/bounds.ts
-var RAD2DEG2 = 180 / Math.PI;
+var LOW32_MASK6 = 0xffffffffn;
+var RAD2DEG3 = 180 / Math.PI;
 var NORTH_POLE = [0, 0, 1];
 var SOUTH_POLE = [0, 0, -1];
 var PARALLEL_STEP_DEG = 0.5;
@@ -2572,7 +3416,7 @@ function clampUnit(x) {
   return Math.max(-1, Math.min(1, x));
 }
 function latFromZ(z) {
-  return Math.asin(clampUnit(z)) * RAD2DEG2;
+  return Math.asin(clampUnit(z)) * RAD2DEG3;
 }
 function isOnMinorArc(p, a, b, n) {
   return dotProduct(crossProduct(a, p), n) >= -EPS2 && dotProduct(crossProduct(p, b), n) >= -EPS2;
@@ -2858,6 +3702,99 @@ function bigInt64ArrayToCells(arr) {
     out[i] = id;
   }
   return out;
+}
+function latLngsToCells(coords, resolution, out) {
+  if (!(coords instanceof Float64Array) || (coords.length & 1) !== 0) {
+    throw new TypeError(
+      "latLngsToCells expects an even-length Float64Array of interleaved [lat, lng] pairs"
+    );
+  }
+  validateResolution(resolution);
+  const count = coords.length >>> 1;
+  const result = out ?? new BigInt64Array(count);
+  if (result.length < count) {
+    throw new RangeError(
+      `Output BigInt64Array length ${result.length} is smaller than point count ${count}`
+    );
+  }
+  for (let i = 0; i < count; i++) {
+    const lat = coords[i * 2];
+    const lng = coords[i * 2 + 1];
+    validateCoordinates(lat, lng);
+    projectGeoToFaceScratch(lat, lng);
+    const face = PROJ_SCRATCH[0];
+    const mortonNum = barycentricToMortonInt(PROJ_SCRATCH[1], PROJ_SCRATCH[2], resolution);
+    result[i] = PRIMAL_PREFIX[face * 16 + resolution] | BigInt(mortonNum);
+  }
+  return result;
+}
+function cellsToLatLngs(cells, out) {
+  const isTyped = cells instanceof BigInt64Array;
+  if (!isTyped && !Array.isArray(cells)) {
+    throw new TypeError("cellsToLatLngs expects a BigInt64Array or array of TriHexId values");
+  }
+  const count = cells.length;
+  const result = out ?? new Float64Array(count * 2);
+  if (result.length < count * 2) {
+    throw new RangeError(
+      `Output Float64Array length ${result.length} is smaller than required ${count * 2}`
+    );
+  }
+  for (let i = 0; i < count; i++) {
+    const id = cells[i];
+    validateCellId(id);
+    const hi = Number(id >> 32n);
+    const lo = Number(id & LOW32_MASK6);
+    const face = hi >>> 26 & 31;
+    const resolution = hi >>> 22 & 15;
+    if ((hi & 2097152) !== 0) {
+      const I = (hi & 1023) << 6 | lo >>> 26;
+      const J = lo >>> 10 & 65535;
+      const N = 1 << resolution;
+      inverseProjectFromFaceInto(face, I / N, J / N, result, i * 2);
+      continue;
+    }
+    let ax = 0;
+    let ay = 0;
+    let bx = 1;
+    let by = 0;
+    let cx = 0;
+    let cy = 1;
+    for (let r = resolution - 1; r >= 0; r--) {
+      const quad = lo >>> r * 2 & 3;
+      const mabx = (ax + bx) * 0.5;
+      const maby = (ay + by) * 0.5;
+      const mbcx = (bx + cx) * 0.5;
+      const mbcy = (by + cy) * 0.5;
+      const mcax = (cx + ax) * 0.5;
+      const mcay = (cy + ay) * 0.5;
+      if (quad === 0) {
+        bx = mabx;
+        by = maby;
+        cx = mcax;
+        cy = mcay;
+      } else if (quad === 1) {
+        ax = mabx;
+        ay = maby;
+        cx = mbcx;
+        cy = mbcy;
+      } else if (quad === 2) {
+        ax = mcax;
+        ay = mcay;
+        bx = mbcx;
+        by = mbcy;
+      } else {
+        ax = mabx;
+        ay = maby;
+        bx = mbcx;
+        by = mbcy;
+        cx = mcax;
+        cy = mcay;
+      }
+    }
+    inverseProjectFromFaceInto(face, (ax + bx + cx) / 3, (ay + by + cy) / 3, result, i * 2);
+  }
+  return result;
 }
 
 // src/analytics/zonal.ts
@@ -5136,14 +6073,28 @@ var TriHex = class {
         `Topology cluster ID ${topoCluster} is invalid. Must be an integer between 0 and 4095`
       );
     }
-    const vec = geoToVector3D(lat, lng);
-    const proj = projectToFace(vec);
-    const { morton } = barycentricToMorton(proj.u, proj.v, resolution);
-    const cellId = packTriHexId(proj.face, resolution, morton);
+    projectGeoToFaceScratch(lat, lng);
+    const face = PROJ_SCRATCH[0];
+    const mortonNum = barycentricToMortonInt(PROJ_SCRATCH[1], PROJ_SCRATCH[2], resolution);
+    const cellId = PRIMAL_PREFIX[face * 16 + resolution] | BigInt(mortonNum);
     if (topoCluster !== 0) {
       defaultTopologyRegistry.setCluster(cellId, topoCluster);
     }
     return cellId;
+  }
+  /**
+   * Batch-encodes interleaved `[lat0, lng0, lat1, lng1, ...]` coordinates into a `BigInt64Array`
+   * of validated primal TriHexIds with zero per-point object allocations.
+   */
+  static latLngsToCells(coords, resolution, out) {
+    return latLngsToCells(coords, resolution, out);
+  }
+  /**
+   * Batch-decodes primal or dual TriHexIds into interleaved `[lat0, lng0, ...]` coordinates
+   * with zero per-cell object allocations.
+   */
+  static cellsToLatLngs(cells, out) {
+    return cellsToLatLngs(cells, out);
   }
   /**
    * Returns the center geographic coordinates (lat, lng) of a triangular cell
@@ -5200,6 +6151,13 @@ var TriHex = class {
    */
   static getCellBoundary(id) {
     return getCellBoundary(id);
+  }
+  /**
+   * Returns the center coordinate of a dual Voronoi cell (accepts either primal or dual ID)
+   * without computing circumcenters or neighbors.
+   */
+  static dualCellToLatLng(id) {
+    return dualCellToLatLng(id);
   }
   /**
    * Constructs the genuine spherical Voronoi dual cell (HexDual) for this cell.
@@ -5834,6 +6792,7 @@ var index_default = TriHex;
 export {
   BIT_LAYOUT,
   DEFAULT_SHARD_RESOLUTION,
+  DUAL_PREFIX,
   DispatchEngine,
   EARTH_RADIUS_METERS2 as EARTH_RADIUS_METERS,
   EDGE_BIT_LAYOUT,
@@ -5847,6 +6806,8 @@ export {
   MAX_CELL_RING_RADIUS,
   MAX_HEX_RING_RADIUS,
   MIGRATE_DRIVER_LUA,
+  PRIMAL_PREFIX,
+  PROJ_SCRATCH,
   REMOVE_DRIVER_LUA,
   SPACETIME_BIT_LAYOUT,
   SimulatedRoadRoutingProvider,
@@ -5857,6 +6818,7 @@ export {
   VERTEX_FACES,
   VersionedRoadGraph,
   barycentricToMorton,
+  barycentricToMortonInt,
   bboxToCells,
   bigInt64ArrayToCells,
   bigIntReplacer,
@@ -5889,6 +6851,7 @@ export {
   cellsToCentroid,
   cellsToConvexHull,
   cellsToGeoJSON,
+  cellsToLatLngs,
   cellsToMultiPolygon,
   cellsToMultiPolygonFeature,
   checkCorridorStatus,
@@ -5902,11 +6865,13 @@ export {
   index_default as default,
   defaultTopologyRegistry,
   dotProduct,
+  dualCellToLatLng,
   dualToPrimalCells,
   effectiveDistance,
   encodeTrajectory,
   evaluateCandidateRecall,
   faceBarycentricToVector3D,
+  faceBarycentricToXYZInto,
   formatCellKey,
   formatDriverKey,
   formatSpaceTimeRedisKey,
@@ -5940,11 +6905,13 @@ export {
   getTopologyCluster,
   gridDistance,
   gridPath,
+  gridToMortonInt,
   hexDualToGeoJSON,
   hexRing,
   hexRingDistances,
   hexToSpaceTimeKey,
   inverseProjectFromFace,
+  inverseProjectFromFaceInto,
   isDirectedEdge,
   isDualCellId,
   isInCorridor,
@@ -5955,9 +6922,12 @@ export {
   isValidCell,
   latLngToCell,
   latLngToDualCell,
+  latLngsToCells,
   latticeDBSCAN,
   lineStringToCells,
+  mortonNumToXYUpPacked,
   mortonToCorners,
+  mortonToGridInt,
   normalize,
   originToDirectedEdges,
   packDualCellId,
@@ -5966,8 +6936,10 @@ export {
   polygonToCellsHierarchical,
   polygonToCompactedCells,
   primalToDualCells,
+  projectGeoToFaceScratch,
   projectToFace,
   rasterToCells,
+  resolveCanonicalDualVertex,
   routeCorridor,
   routeToGeoPoints,
   setTopologyCluster,

@@ -1,11 +1,28 @@
 import { getHexDual, getHexDualBoundary, isDualCellId, isPrimalCellId } from './hex-dual';
-import { crossProduct, dotProduct, geoToVector3D, normalize, vector3DToGeo } from './icosahedron';
+import {
+  crossProduct,
+  dotProduct,
+  geoToVector3D,
+  inverseProjectFromFaceInto,
+  normalize,
+  PROJ_SCRATCH,
+  projectGeoToFaceScratch,
+  vector3DToGeo,
+} from './icosahedron';
 import { polygonToCells, RasterizePolygonOptions } from './rasterization';
 import { cellArea } from './spatial-metrics';
 import { isVectorInSphericalRing } from './spherical';
-import { cellToBoundary, cellToLatLng } from './triangle-quadtree';
+import { barycentricToMortonInt, cellToBoundary, cellToLatLng } from './triangle-quadtree';
 import { BBox, CellsToCentroidOptions, GeoCoord, TriHexId, Vector3D } from './types';
-import { validateCellId, validateHomogeneousType, validateResolution } from './validation';
+import {
+  PRIMAL_PREFIX,
+  validateCellId,
+  validateCoordinates,
+  validateHomogeneousType,
+  validateResolution,
+} from './validation';
+
+const LOW32_MASK = 0xffffffffn;
 
 const RAD2DEG = 180 / Math.PI;
 const NORTH_POLE: Vector3D = [0, 0, 1];
@@ -430,4 +447,130 @@ export function bigInt64ArrayToCells(arr: BigInt64Array): TriHexId[] {
     out[i] = id;
   }
   return out;
+}
+
+/**
+ * Zero-allocation batch encoder: converts interleaved `[lat0, lng0, lat1, lng1, ...]` coordinates
+ * in a `Float64Array` into a `BigInt64Array` of validated primal TriHexIds.
+ *
+ * Strictly validates `resolution` and every `(lat, lng)` pair. Optionally writes into a
+ * caller-supplied `out` buffer of length >= `coords.length / 2`.
+ */
+export function latLngsToCells(
+  coords: Float64Array,
+  resolution: number,
+  out?: BigInt64Array
+): BigInt64Array {
+  if (!(coords instanceof Float64Array) || (coords.length & 1) !== 0) {
+    throw new TypeError(
+      'latLngsToCells expects an even-length Float64Array of interleaved [lat, lng] pairs'
+    );
+  }
+  validateResolution(resolution);
+
+  const count = coords.length >>> 1;
+  const result = out ?? new BigInt64Array(count);
+  if (result.length < count) {
+    throw new RangeError(
+      `Output BigInt64Array length ${result.length} is smaller than point count ${count}`
+    );
+  }
+
+  for (let i = 0; i < count; i++) {
+    const lat = coords[i * 2];
+    const lng = coords[i * 2 + 1];
+    validateCoordinates(lat, lng);
+    projectGeoToFaceScratch(lat, lng);
+    const face = PROJ_SCRATCH[0];
+    const mortonNum = barycentricToMortonInt(PROJ_SCRATCH[1], PROJ_SCRATCH[2], resolution);
+    result[i] = PRIMAL_PREFIX[face * 16 + resolution] | BigInt(mortonNum);
+  }
+
+  return result;
+}
+
+/**
+ * Zero-allocation batch decoder: converts primal or dual TriHexIds into interleaved
+ * `[lat0, lng0, lat1, lng1, ...]` coordinates inside a `Float64Array`.
+ *
+ * Strictly validates every cell ID (including sign-guard and reserved padding bits).
+ */
+export function cellsToLatLngs(
+  cells: BigInt64Array | readonly TriHexId[],
+  out?: Float64Array
+): Float64Array {
+  const isTyped = cells instanceof BigInt64Array;
+  if (!isTyped && !Array.isArray(cells)) {
+    throw new TypeError('cellsToLatLngs expects a BigInt64Array or array of TriHexId values');
+  }
+
+  const count = cells.length;
+  const result = out ?? new Float64Array(count * 2);
+  if (result.length < count * 2) {
+    throw new RangeError(
+      `Output Float64Array length ${result.length} is smaller than required ${count * 2}`
+    );
+  }
+
+  for (let i = 0; i < count; i++) {
+    const id = cells[i];
+    validateCellId(id);
+    const hi = Number(id >> 32n);
+    const lo = Number(id & LOW32_MASK);
+    const face = (hi >>> 26) & 0x1f;
+    const resolution = (hi >>> 22) & 0x0f;
+
+    if ((hi & 0x200000) !== 0) {
+      const I = ((hi & 0x3ff) << 6) | (lo >>> 26);
+      const J = (lo >>> 10) & 0xffff;
+      const N = 1 << resolution;
+      inverseProjectFromFaceInto(face, I / N, J / N, result, i * 2);
+      continue;
+    }
+
+    let ax = 0;
+    let ay = 0;
+    let bx = 1;
+    let by = 0;
+    let cx = 0;
+    let cy = 1;
+
+    for (let r = resolution - 1; r >= 0; r--) {
+      const quad = (lo >>> (r * 2)) & 3;
+      const mabx = (ax + bx) * 0.5;
+      const maby = (ay + by) * 0.5;
+      const mbcx = (bx + cx) * 0.5;
+      const mbcy = (by + cy) * 0.5;
+      const mcax = (cx + ax) * 0.5;
+      const mcay = (cy + ay) * 0.5;
+
+      if (quad === 0) {
+        bx = mabx;
+        by = maby;
+        cx = mcax;
+        cy = mcay;
+      } else if (quad === 1) {
+        ax = mabx;
+        ay = maby;
+        cx = mbcx;
+        cy = mbcy;
+      } else if (quad === 2) {
+        ax = mcax;
+        ay = mcay;
+        bx = mbcx;
+        by = mbcy;
+      } else {
+        ax = mabx;
+        ay = maby;
+        bx = mbcx;
+        by = mbcy;
+        cx = mcax;
+        cy = mcay;
+      }
+    }
+
+    inverseProjectFromFaceInto(face, (ax + bx + cx) / 3, (ay + by + cy) / 3, result, i * 2);
+  }
+
+  return result;
 }

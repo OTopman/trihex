@@ -1,5 +1,12 @@
 import { getCellNeighbors, MAX_CELL_RING_RADIUS } from './adjacency';
-import { getHexDual, getHexNeighbors, isDualCellId, MAX_HEX_RING_RADIUS } from './hex-dual';
+import {
+  getHexNeighbors,
+  isDualCellId,
+  MAX_HEX_RING_RADIUS,
+  packDualCellId,
+  resolveCanonicalDualVertex,
+} from './hex-dual';
+import { mortonNumToXYUpPacked } from './triangle-quadtree';
 import { GridDistanceOptions, TriHexId } from './types';
 import {
   validateCellId,
@@ -7,6 +14,8 @@ import {
   validateRadius,
   validateSameResolution,
 } from './validation';
+
+const LOW32_MASK = 0xffffffffn;
 
 /**
  * Returns concentric ring shells of primal triangular cells partitioned by graph distance.
@@ -19,16 +28,15 @@ export function cellDiskDistances(originId: TriHexId, radius: number): TriHexId[
   const result: TriHexId[][] = [[originId]];
   if (radius === 0) return result;
 
-  const visited = new Set<string>([originId.toString()]);
+  const visited = new Set<bigint>([originId]);
   let frontier: TriHexId[] = [originId];
 
   for (let distance = 1; distance <= radius; distance++) {
     const next: TriHexId[] = [];
     for (const cell of frontier) {
       for (const neighbour of getCellNeighbors(cell)) {
-        const key = neighbour.toString();
-        if (!visited.has(key)) {
-          visited.add(key);
+        if (!visited.has(neighbour)) {
+          visited.add(neighbour);
           next.push(neighbour);
         }
       }
@@ -49,22 +57,21 @@ export function hexRingDistances(originId: TriHexId, radius: number): TriHexId[]
   validateCellId(originId);
   validateRadius(radius, MAX_HEX_RING_RADIUS);
 
-  const dual = getHexDual(originId);
-  const rootId = dual.id;
+  const can = resolveCanonicalDualVertex(originId);
+  const rootId = packDualCellId(can.face, can.resolution, can.I, can.J);
 
   const result: TriHexId[][] = [[rootId]];
   if (radius === 0) return result;
 
-  const visited = new Set<string>([rootId.toString()]);
+  const visited = new Set<bigint>([rootId]);
   let frontier: TriHexId[] = [rootId];
 
   for (let distance = 1; distance <= radius; distance++) {
     const next: TriHexId[] = [];
     for (const cell of frontier) {
       for (const neighbour of getHexNeighbors(cell)) {
-        const key = neighbour.toString();
-        if (!visited.has(key)) {
-          visited.add(key);
+        if (!visited.has(neighbour)) {
+          visited.add(neighbour);
           next.push(neighbour);
         }
       }
@@ -98,15 +105,63 @@ export function gridDistance(
     return 0;
   }
 
-  const isDual = isDualCellId(origin);
-  const getNeighbors = isDual ? getHexNeighbors : getCellNeighbors;
+  const hiA = Number(origin >> 32n);
+  const hiB = Number(destination >> 32n);
+  const isDual = (hiA & 0x200000) !== 0;
   const maxHops = options?.maxHops ?? 500;
 
-  const originKey = origin.toString();
-  const destKey = destination.toString();
+  // Provably exact O(1) same-face fast paths (open-interior boundary theorem):
+  // Any path leaving the open interior of face `f` and returning must traverse at
+  // least e(origin) + e(destination) hops to reach ∂f from both sides. Therefore,
+  // whenever e(origin) >= 1, e(destination) >= 1, and dFlat <= e(origin) + e(destination),
+  // no seam- or pentagon-crossing path can be strictly shorter than dFlat.
+  const faceA = (hiA >>> 26) & 0x1f;
+  const faceB = (hiB >>> 26) & 0x1f;
+  const res = (hiA >>> 22) & 0x0f;
 
-  const forwardDistances = new Map<string, number>([[originKey, 0]]);
-  const backwardDistances = new Map<string, number>([[destKey, 0]]);
+  if (faceA === faceB && res > 0) {
+    const loA = Number(origin & LOW32_MASK);
+    const loB = Number(destination & LOW32_MASK);
+    const N = 1 << res;
+    if (isDual) {
+      const aI = ((hiA & 0x3ff) << 6) | (loA >>> 26);
+      const aJ = (loA >>> 10) & 0xffff;
+      const bI = ((hiB & 0x3ff) << 6) | (loB >>> 26);
+      const bJ = (loB >>> 10) & 0xffff;
+      const eA = Math.min(aI, aJ, N - aI - aJ);
+      const eB = Math.min(bI, bJ, N - bI - bJ);
+      if (eA >= 1 && eB >= 1) {
+        const dI = aI - bI;
+        const dJ = aJ - bJ;
+        const dFlat = Math.max(Math.abs(dI), Math.abs(dJ), Math.abs(dI + dJ));
+        if (dFlat <= eA + eB && dFlat <= maxHops) {
+          return dFlat;
+        }
+      }
+    } else {
+      const pa = mortonNumToXYUpPacked(loA, res);
+      const pb = mortonNumToXYUpPacked(loB, res);
+      const ax = pa >>> 16;
+      const ay = (pa >>> 1) & 0x7fff;
+      const az = ax + ay + (1 - (pa & 1));
+      const bx = pb >>> 16;
+      const by = (pb >>> 1) & 0x7fff;
+      const bz = bx + by + (1 - (pb & 1));
+      const eA = Math.min(ax, ay, N - 1 - az);
+      const eB = Math.min(bx, by, N - 1 - bz);
+      if (eA >= 1 && eB >= 1) {
+        const dFlat = Math.abs(ax - bx) + Math.abs(ay - by) + Math.abs(az - bz);
+        if (dFlat <= eA + eB && dFlat <= maxHops) {
+          return dFlat;
+        }
+      }
+    }
+  }
+
+  const getNeighbors = isDual ? getHexNeighbors : getCellNeighbors;
+
+  const forwardDistances = new Map<bigint, number>([[origin, 0]]);
+  const backwardDistances = new Map<bigint, number>([[destination, 0]]);
 
   let forwardFrontier: TriHexId[] = [origin];
   let backwardFrontier: TriHexId[] = [destination];
@@ -125,14 +180,14 @@ export function gridDistance(
       forwardLevel++;
       const nextFrontier: TriHexId[] = [];
       for (const curr of forwardFrontier) {
-        const d = forwardDistances.get(curr.toString())!;
+        const d = forwardDistances.get(curr)!;
         for (const nbr of getNeighbors(curr)) {
-          const key = nbr.toString();
-          if (backwardDistances.has(key)) {
-            return d + 1 + backwardDistances.get(key)!;
+          const backD = backwardDistances.get(nbr);
+          if (backD !== undefined) {
+            return d + 1 + backD;
           }
-          if (!forwardDistances.has(key)) {
-            forwardDistances.set(key, d + 1);
+          if (!forwardDistances.has(nbr)) {
+            forwardDistances.set(nbr, d + 1);
             nextFrontier.push(nbr);
           }
         }
@@ -142,14 +197,14 @@ export function gridDistance(
       backwardLevel++;
       const nextFrontier: TriHexId[] = [];
       for (const curr of backwardFrontier) {
-        const d = backwardDistances.get(curr.toString())!;
+        const d = backwardDistances.get(curr)!;
         for (const nbr of getNeighbors(curr)) {
-          const key = nbr.toString();
-          if (forwardDistances.has(key)) {
-            return forwardDistances.get(key)! + 1 + d;
+          const fwdD = forwardDistances.get(nbr);
+          if (fwdD !== undefined) {
+            return fwdD + 1 + d;
           }
-          if (!backwardDistances.has(key)) {
-            backwardDistances.set(key, d + 1);
+          if (!backwardDistances.has(nbr)) {
+            backwardDistances.set(nbr, d + 1);
             nextFrontier.push(nbr);
           }
         }

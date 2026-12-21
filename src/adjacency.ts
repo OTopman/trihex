@@ -1,12 +1,14 @@
 import { FACE_EDGE_NEIGHBORS } from './constants';
 import {
-  barycentricToMorton,
-  mortonToCorners,
+  barycentricToMortonInt,
+  gridToMortonInt,
+  mortonToGridInt,
   packTriHexId,
-  unpackTriHexId,
 } from './triangle-quadtree';
 import { TriHexId } from './types';
-import { validateCellId, validateRadius } from './validation';
+import { PRIMAL_PREFIX, validateCellId, validateRadius } from './validation';
+
+const LOW32_MASK = 0xffffffffn;
 
 export const MAX_CELL_RING_RADIUS = 15;
 
@@ -24,45 +26,42 @@ export const MAX_CELL_RING_RADIUS = 15;
  */
 export function getCellNeighbors(id: TriHexId): [TriHexId, TriHexId, TriHexId] {
   validateCellId(id);
-  const { face, resolution, morton } = unpackTriHexId(id);
+  const hi = Number(id >> 32n);
+  const face = (hi >>> 26) & 0x1f;
+  const resolution = (hi >>> 22) & 0x0f;
 
   if (resolution === 0) {
-    // At resolution 0, each cell is a whole icosahedron face.
-    // The three neighbors are the three faces sharing edges 0, 1, and 2.
     const [n0] = FACE_EDGE_NEIGHBORS[face][0];
     const [n1] = FACE_EDGE_NEIGHBORS[face][1];
     const [n2] = FACE_EDGE_NEIGHBORS[face][2];
     return [packTriHexId(n0, 0, 0n), packTriHexId(n1, 0, 0n), packTriHexId(n2, 0, 0n)];
   }
 
-  const [a, b, c] = mortonToCorners(morton, resolution);
-  const centerU = (a[0] + b[0] + c[0]) / 3;
-  const centerV = (a[1] + b[1] + c[1]) / 3;
+  const N = 1 << resolution;
+  const g = mortonToGridInt(id & LOW32_MASK, resolution);
+  const { ax, ay, bx, by, cx, cy, up } = g;
+  const nUp = !up;
+  const nRem = nUp ? 1 : 2;
+  const facePrefix = PRIMAL_PREFIX[face * 16 + resolution];
 
-  const edges: [[number, number], [number, number]][] = [
-    [a, b],
-    [b, c],
-    [c, a],
-  ];
-
-  const neighbors: TriHexId[] = [];
-
-  for (let e = 0; e < 3; e++) {
-    const [p1, p2] = edges[e];
-    const midU = (p1[0] + p2[0]) * 0.5;
-    const midV = (p1[1] + p2[1]) * 0.5;
-
-    // Check if edge is on face boundary
-    // Boundary 0: v = 0 (between v0 and v1)
-    // Boundary 1: u + v = 1 (between v1 and v2)
-    // Boundary 2: u = 0 (between v2 and v0)
-    const onB0 = p1[1] < 1e-12 && p2[1] < 1e-12;
-    const onB1 = Math.abs(p1[0] + p1[1] - 1) < 1e-12 && Math.abs(p2[0] + p2[1] - 1) < 1e-12;
-    const onB2 = p1[0] < 1e-12 && p2[0] < 1e-12;
+  const neighborForEdge = (
+    p1x: number,
+    p1y: number,
+    p2x: number,
+    p2y: number,
+    oppx: number,
+    oppy: number
+  ): TriHexId => {
+    const onB0 = p1y === 0 && p2y === 0;
+    const onB1 = p1x + p1y === N && p2x + p2y === N;
+    const onB2 = p1x === 0 && p2x === 0;
 
     if (onB0 || onB1 || onB2) {
       const faceEdge = onB0 ? 0 : onB1 ? 1 : 2;
       const [nFace, nEdge] = FACE_EDGE_NEIGHBORS[face][faceEdge];
+
+      const midU = (p1x + p2x) / (2 * N);
+      const midV = (p1y + p2y) / (2 * N);
 
       let t = 0;
       if (faceEdge === 0) {
@@ -73,9 +72,7 @@ export function getCellNeighbors(id: TriHexId): [TriHexId, TriHexId, TriHexId] {
         t = 1 - midV;
       }
 
-      // Along neighbor edge in opposite winding, parameter is (1 - t)
       const nT = 1 - t;
-
       let nU = 0;
       let nV = 0;
       if (nEdge === 0) {
@@ -89,27 +86,26 @@ export function getCellNeighbors(id: TriHexId): [TriHexId, TriHexId, TriHexId] {
         nV = 1 - nT;
       }
 
-      // Step slightly into the interior of neighbor face toward centroid (1/3, 1/3)
-      const eps = 1e-5 / (1 << resolution);
+      const eps = 1e-5 / N;
       const stepU = nU + (1 / 3 - nU) * eps;
       const stepV = nV + (1 / 3 - nV) * eps;
 
-      const { morton: nMorton } = barycentricToMorton(stepU, stepV, resolution);
-      neighbors.push(packTriHexId(nFace, resolution, nMorton));
-    } else {
-      // Internal to current face: step outward from center through edge midpoint
-      const dirU = midU - centerU;
-      const dirV = midV - centerV;
-      const eps = 1e-4;
-      const targetU = midU + dirU * eps;
-      const targetV = midV + dirV * eps;
-
-      const { morton: nMorton } = barycentricToMorton(targetU, targetV, resolution);
-      neighbors.push(packTriHexId(face, resolution, nMorton));
+      const nMorton = barycentricToMortonInt(stepU, stepV, resolution);
+      return PRIMAL_PREFIX[nFace * 16 + resolution] | BigInt(nMorton);
     }
-  }
 
-  return [neighbors[0], neighbors[1], neighbors[2]];
+    const sumU = 2 * (p1x + p2x) - oppx;
+    const sumV = 2 * (p1y + p2y) - oppy;
+    const nx = (sumU - nRem) / 3;
+    const ny = (sumV - nRem) / 3;
+    return facePrefix | BigInt(gridToMortonInt(nx, ny, nUp, resolution));
+  };
+
+  return [
+    neighborForEdge(ax, ay, bx, by, cx, cy),
+    neighborForEdge(bx, by, cx, cy, ax, ay),
+    neighborForEdge(cx, cy, ax, ay, bx, by),
+  ];
 }
 
 /**
@@ -124,7 +120,49 @@ export function cellDisk(originId: TriHexId, radius: number): TriHexId[] {
 
   if (radius === 0) return [originId];
 
-  const visited = new Set<string>([originId.toString()]);
+  const hi = Number(originId >> 32n);
+  const resolution = (hi >>> 22) & 0x0f;
+  if (resolution > 0 && (hi & 0x200000) === 0) {
+    const face = (hi >>> 26) & 0x1f;
+    const N = 1 << resolution;
+    const g = mortonToGridInt(originId & LOW32_MASK, resolution);
+    const x0 = g.x;
+    const y0 = g.y;
+    const z0 = x0 + y0 + (g.up ? 0 : 1);
+    if (x0 >= radius && y0 >= radius && N - 1 - z0 >= radius) {
+      const facePrefix = PRIMAL_PREFIX[face * 16 + resolution];
+      const total = 1 + (3 * radius * (radius + 1)) / 2;
+      const cells = new Array<TriHexId>(total);
+      cells[0] = originId;
+      let idx = 1;
+
+      for (let dx = -radius; dx <= radius; dx++) {
+        const adx = dx < 0 ? -dx : dx;
+        const x = x0 + dx;
+        const maxDy = radius - adx;
+        for (let dy = -maxDy; dy <= maxDy; dy++) {
+          const ady = dy < 0 ? -dy : dy;
+          const y = y0 + dy;
+          const baseDist = adx + ady;
+
+          const dzUp = x + y - z0;
+          const dUp = baseDist + (dzUp < 0 ? -dzUp : dzUp);
+          if (dUp > 0 && dUp <= radius) {
+            cells[idx++] = facePrefix | BigInt(gridToMortonInt(x, y, true, resolution));
+          }
+
+          const dzDn = x + y + 1 - z0;
+          const dDn = baseDist + (dzDn < 0 ? -dzDn : dzDn);
+          if (dDn > 0 && dDn <= radius) {
+            cells[idx++] = facePrefix | BigInt(gridToMortonInt(x, y, false, resolution));
+          }
+        }
+      }
+      return cells;
+    }
+  }
+
+  const visited = new Set<bigint>([originId]);
   let frontier: TriHexId[] = [originId];
   const cells: TriHexId[] = [originId];
 
@@ -132,9 +170,8 @@ export function cellDisk(originId: TriHexId, radius: number): TriHexId[] {
     const next: TriHexId[] = [];
     for (const cell of frontier) {
       for (const neighbour of getCellNeighbors(cell)) {
-        const key = neighbour.toString();
-        if (!visited.has(key)) {
-          visited.add(key);
+        if (!visited.has(neighbour)) {
+          visited.add(neighbour);
           next.push(neighbour);
           cells.push(neighbour);
         }
