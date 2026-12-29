@@ -20,7 +20,8 @@
   },
   "scripts": {
     "build": "node scripts/build.cjs",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepublishOnly": "npm run build"
   },
   "files": [
     "dist",
@@ -33,8 +34,15 @@
     "url": "git+https://github.com/OTopman/trihex.git",
     "directory": "packages/deckgl"
   },
+  "homepage": "https://github.com/OTopman/trihex#readme",
+  "bugs": {
+    "url": "https://github.com/OTopman/trihex/issues"
+  },
   "publishConfig": {
     "access": "public"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "keywords": [
     "trihex",
@@ -49,7 +57,7 @@
   "peerDependencies": {
     "@deck.gl/core": "^9.0.0",
     "@deck.gl/layers": "^9.0.0",
-    "trihex": "^1.0.0"
+    "trihex": "^1.1.0"
   },
   "devDependencies": {
     "@deck.gl/core": "^9.1.0",
