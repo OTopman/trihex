@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+---
+
+## [1.1.0] - 2026-12-29
+
 ### Added
 - **Formal Specification v2, Comparative Benchmarks & Hot-Path Performance (Track 6)**:
   - Upgraded `SPECIFICATION.md` to v2.0.0 with complete radial gnomonic projection & deterministic seam tie-breaking (`minBary >= -1e-9`), formal proofs (Euler / 12 pentagons, 1:4 B-Tree interval density, `packed64` disjointness), empirical primal/dual area distortion tables, PostgreSQL `glibc` vs V8 1-ULP midpoint note, and §10 packaging model.
@@ -31,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Visualization & GPU Tooling (Track 3)**:
   - **`@trihex/deckgl` (`packages/deckgl/`)**: binary-attribute `TriHexLayer` (`SolidPolygonLayer` with flat `Float64Array`/`Uint32Array` buffers, zero GeoJSON allocation), antimeridian-safe longitude unwrapping, O(1) `BoundaryLRUCache`, and optional Web Worker entry point (`@trihex/deckgl/worker`).
   - **`@trihex/tiles` (`packages/tiles/`)**: `trihex-tiles` CLI with dynamic MVT server (`node:http` + `geojson-vt` + `vt-pbf` + TileJSON 3.0.0), zoom-to-resolution helper (`resolutionForZoom`), and static GeoJSONL exporter with `tippecanoe` `.pmtiles` command.
-  - **`apps/playground/`**: private Vite + plain TypeScript + MapLibre GL (native Globe & Mercator) + `@trihex/deckgl` interactive explorer with 5 panels (Grid Explorer, 12-Pentagon Singularities Tour, Polyfill & Dissolve, Routing, and CSV Spatial Analytics), plus `.github/workflows/pages.yml` for GitHub Pages deployment. Legacy `visualizer/` kept until Pages is verified live.
+  - **`apps/playground/`**: private Vite + plain TypeScript + MapLibre GL (native Globe & Mercator) + `@trihex/deckgl` interactive explorer with 5 panels (Grid Explorer, 12-Pentagon Singularities Tour, Polyfill & Dissolve, Routing, and CSV Spatial Analytics), deployed live to GitHub Pages via `.github/workflows/pages.yml`.
 - **Spatial Analytics & Graph Algorithms (Track 2)**:
   - `connectedComponents` (union-find with path compression + rank, deterministic sorting by ID or size).
   - `latticeDBSCAN` (k-disk neighborhood clustering with per-cell weight aggregation, no $O(N^2)$ distance matrix).
@@ -69,6 +73,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Optimized `getHexNeighbors` in `src/hex-dual.ts` with a fast path that skips spherical circumcenter computation and cyclic boundary ordering, preserving identical neighbor IDs and order.
 - `dist/` is now listed in `.gitignore` and built in CI and at release instead of being committed.
 - Extracted shared internal spherical-geometry helpers from `src/spatial-union.ts` into `src/spherical.ts` (not publicly re-exported).
+
+### Removed
+- Retired legacy `visualizer/` static viewer (and its esbuild step in `scripts/build.cjs`) after verifying `apps/playground/` live on GitHub Pages.
 
 ---
 

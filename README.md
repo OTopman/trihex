@@ -185,19 +185,21 @@ const dualBoundary = TriHex.getDualBoundary(cell);   // 6 (or 5) spherical coord
 
 ## Benchmark Disclosure
 
-Measured on: **Intel(R) Core(TM) i7-8569U CPU @ 2.80GHz (8 logical cores, macOS x64, Node v23.6.0)**. Results are hardware and runtime dependent:
+Measured on: **Intel(R) Core(TM) i7-8569U CPU @ 2.80GHz (8 logical cores, macOS x64, Node v22.22.3, `--expose-gc`, 5 interleaved rounds)**. See [docs/benchmarks.md](docs/benchmarks.md) for full head-to-head comparisons against `h3-js` and `s2js`, methodology, spread, and trade-offs:
 
-| Operation | Throughput | Median (p50) | 95th % (p95) | 99th % (p99) | 99.9th % (p99.9) | Heap Alloc |
-|:---|---:|---:|---:|---:|---:|---:|
-| `latLngToCell (Res 9)` | 632,901 ops/sec | 1.24 µs | 1.74 µs | 2.15 µs | 27.74 µs | 0.00 MB |
-| `latLngToCell (Res 14)` | 529,632 ops/sec | 1.50 µs | 2.13 µs | 2.57 µs | 29.19 µs | 1.50 MB |
-| `cellToLatLng (Centroid)` | 552,434 ops/sec | 1.44 µs | 1.79 µs | 2.82 µs | 50.83 µs | 0.00 MB |
-| `cellToParent (ΔRes 3)` | 1,268,193 ops/sec | 0.56 µs | 0.70 µs | 1.05 µs | 28.24 µs | 0.00 MB |
-| `cellToChildrenRange (B-Tree)` | 1,150,269 ops/sec | 0.70 µs | 0.93 µs | 1.13 µs | 17.42 µs | 6.09 MB |
-| `cellToString (Hex)` | 1,900,774 ops/sec | 0.37 µs | 0.46 µs | 0.64 µs | 17.18 µs | 0.00 MB |
-| `getCellNeighbors (3-Edge)` | 211,203 ops/sec | 4.08 µs | 5.02 µs | 19.55 µs | 66.57 µs | 7.51 MB |
-| `getHexDual (Spherical Voronoi)`| 37,318 ops/sec | 23.98 µs | 40.66 µs | 67.69 µs | 374.97 µs | 3.36 MB |
-| `updateDriverPosition` | 124,433 ops/sec | 6.37 µs | 8.48 µs | 28.61 µs | 154.64 µs | 5.92 MB |
+| Operation (District Tier: Primal Res 11 / Dual Res 12) | Throughput | Median (p50) | 95th % (p95) | 99th % (p99) |
+|:---|---:|---:|---:|---:|
+| `latLngToCell` (Primal Res 11) | 2,058,183 ops/sec | 0.39 µs | 0.47 µs | 0.65 µs |
+| `latLngToDualCell` (Dual Res 12) | 1,821,845 ops/sec | 0.45 µs | 0.55 µs | 0.74 µs |
+| `cellToLatLng` (Primal Res 11) | 1,827,610 ops/sec | 0.39 µs | 0.47 µs | 0.72 µs |
+| `dualCellToLatLng` (Dual Res 12) | 2,256,830 ops/sec | 0.32 µs | 0.37 µs | 0.49 µs |
+| `cellToParent (Δ1)` | 3,419,253 ops/sec | 0.19 µs | 0.24 µs | 0.41 µs |
+| `cellToChildrenRange (O(1) B-Tree)` | 3,090,301 ops/sec | 0.23 µs | 0.29 µs | 0.51 µs |
+| `getCellNeighbors (3-Edge)` | 821,914 ops/sec | 1.03 µs | 1.14 µs | 1.46 µs |
+| `getHexNeighbors (6/5-Edge Dual)` | 852,868 ops/sec | 1.03 µs | 1.14 µs | 1.45 µs |
+| `getHexDualBoundary (Circumcenters)` | 583,521 ops/sec | 1.43 µs | 1.71 µs | 2.27 µs |
+| `hexRing(k=3)` (37 dual cells) | 497,022 ops/sec | 1.70 µs | 2.01 µs | 2.52 µs |
+| `latLngsToCells` (10k batch ETL) | ~2.67M pts/sec | 3.51 ms/10k | 4.50 ms/10k | 5.60 ms/10k |
 
 ---
 
@@ -225,17 +227,17 @@ npm run benchmark:independent
 
 ---
 
-## Interactive 3D Globe & 2D Map Visualizer
+## Interactive Playground (3D Globe & 2D Mercator)
 
-TriHex includes an interactive dark-mode WebGL visualizer for exploring the discrete global grid system:
+Explore the TriHex primal triangular and dual Voronoi grids live at **[otopman.github.io/trihex](https://otopman.github.io/trihex/)** (`apps/playground/`, powered by MapLibre GL and `@trihex/deckgl`):
 
-- **3D Globe Mode**: Three.js WebGL canvas displaying the spherical icosahedron (20 faces, 30 geodesics, 12 pentagonal singularities).
-- **2D Street Map Mode**: Leaflet map integrated with CartoDB Dark Matter tiles, rendering cell polygon overlays over real cities.
-- **Split View**: Synchronized side-by-side display with coordinated cell inspection and SQL B-Tree range scans.
+- **Grid Explorer:** Inspect primal & dual cells, resolutions, and SQL B-Tree ranges on a native 3D Globe or 2D Mercator map.
+- **12-Pentagon Singularities Tour:** Jump directly to all 12 Euler pentagonal singularities.
+- **Polyfill & Dissolve, Routing, and CSV Spatial Analytics:** Interactive polygon rasterization, shortest grid paths, and client-side CSV binning/smoothing.
 
 ```bash
-npm run visualizer
-# Open http://localhost:3000
+npm run build && npm --workspace=@trihex/deckgl run build
+npm --workspace=@trihex/playground run dev
 ```
 
 ---

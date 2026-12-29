@@ -6,7 +6,7 @@
  *  2. tsc → per-module CommonJS + .d.ts (shared module instances across entry points).
  *  3. esbuild → ESM with code splitting (shared chunks, single module instance per process).
  *  4. dist/esm/package.json marker ({"type":"module"}).
- *  5. Browser bundle for the static visualizer.
+ *  5. Cloud JS UDF bundle (sql/cloud/trihex.udf.js + Snowflake DDL).
  *
  * Public entry points are declared in scripts/entry-points.cjs.
  */
@@ -59,18 +59,6 @@ function buildEsm() {
   fs.writeFileSync(path.join(DIST, 'esm', 'package.json'), '{"type": "module"}\n');
 }
 
-function buildVisualizer() {
-  esbuild.buildSync({
-    entryPoints: [path.join(ROOT, 'src/index.ts')],
-    outfile: path.join(ROOT, 'visualizer', 'trihex.js'),
-    bundle: true,
-    format: 'esm',
-    platform: 'browser',
-    target: 'es2022',
-    logLevel: 'warning',
-  });
-}
-
 function buildCloudUdf() {
   const outDir = path.join(ROOT, 'sql', 'cloud');
   const outFile = path.join(outDir, 'trihex.udf.js');
@@ -100,7 +88,6 @@ function main() {
   step('clean dist/', () => fs.rmSync(DIST, { recursive: true, force: true }));
   step('tsc (CommonJS + declarations)', runTsc);
   step('esbuild (ESM, code splitting)', buildEsm);
-  step('esbuild (visualizer bundle)', buildVisualizer);
   step('esbuild (cloud JS UDF bundle)', buildCloudUdf);
 }
 

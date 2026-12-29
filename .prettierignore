@@ -1,6 +1,5 @@
 node_modules/
 dist/
-visualizer/trihex.js
 coverage/
 docs/api/
 package-lock.json

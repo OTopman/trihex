@@ -6,7 +6,6 @@ export default [
     ignores: [
       'dist/**',
       'coverage/**',
-      'visualizer/trihex.js',
       'node_modules/**',
       'docs/**',
       'benchmarks/**',

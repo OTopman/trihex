@@ -20,8 +20,17 @@
   "files": [
     "dist",
     "src",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OTopman/trihex.git",
+    "directory": "packages/arrow"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "trihex",
     "apache-arrow",
