@@ -23,8 +23,17 @@
   "files": [
     "dist",
     "src",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/OTopman/trihex.git",
+    "directory": "packages/tiles"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "keywords": [
     "trihex",
     "mvt",

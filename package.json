@@ -1,6 +1,6 @@
 {
   "name": "trihex",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "High-performance Tri-Hex Metric Spatial Indexing Engine: Exact 1:4 Hierarchical Triangular Quadtree with Hexagonal Voronoi Dual and Network Topology Awareness",
   "main": "dist/index.js",
   "module": "dist/esm/index.js",
@@ -66,7 +66,6 @@
     "benchmark:independent": "ts-node -T benchmarks/independent-benchmark.ts",
     "benchmark:comparative": "ts-node -T benchmarks/comparative/run.ts",
     "spec:distortion": "ts-node -T scripts/distortion.ts",
-    "visualizer": "npx -y serve ./visualizer -p 3000",
     "example:streaming": "cd examples/streaming-fleet-dispatch && npm run demo",
     "prepublishOnly": "npm run build && npm test"
   },
