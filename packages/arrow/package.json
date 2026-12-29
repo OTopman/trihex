@@ -14,8 +14,9 @@
     "./package.json": "./package.json"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && esbuild src/index.ts --bundle --format=esm --platform=neutral --target=es2022 --packages=external --outfile=dist/esm/index.js && node -e \"require('fs').writeFileSync('dist/esm/package.json','{\\\"type\\\":\\\"module\\\"}\\n')\"",
-    "test": "vitest run"
+    "build": "node scripts/build.cjs",
+    "test": "vitest run",
+    "prepublishOnly": "npm run build"
   },
   "files": [
     "dist",
@@ -28,8 +29,15 @@
     "url": "git+https://github.com/OTopman/trihex.git",
     "directory": "packages/arrow"
   },
+  "homepage": "https://github.com/OTopman/trihex#readme",
+  "bugs": {
+    "url": "https://github.com/OTopman/trihex/issues"
+  },
   "publishConfig": {
     "access": "public"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "keywords": [
     "trihex",
@@ -42,7 +50,7 @@
   "license": "MIT",
   "peerDependencies": {
     "apache-arrow": ">=15.0.0 <22.0.0",
-    "trihex": "^1.0.0"
+    "trihex": "^1.1.0"
   },
   "devDependencies": {
     "apache-arrow": "^18.0.0"

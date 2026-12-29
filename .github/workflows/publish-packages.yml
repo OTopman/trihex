@@ -1,0 +1,95 @@
+name: Publish Companion Packages (@trihex/*)
+
+on:
+  push:
+    tags:
+      - 'packages-v*'
+  workflow_dispatch:
+    inputs:
+      package:
+        description: 'Which companion package(s) to publish'
+        required: true
+        default: 'all'
+        type: choice
+        options:
+          - all
+          - '@trihex/arrow'
+          - '@trihex/deckgl'
+          - '@trihex/tiles'
+      dry_run:
+        description: 'Run npm publish --dry-run without publishing to npm'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    name: Build, Verify & Publish @trihex/*
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: 'https://registry.npmjs.org'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build core trihex (required by workspace packages)
+        run: npm run build
+
+      - name: Build & test all workspace packages
+        run: npm run test:packages
+
+      - name: Packed tarball smoke test (@trihex/*)
+        run: node scripts/pack-packages-smoke.cjs
+
+      - name: Publish selected @trihex/* packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          TARGET_PACKAGE: ${{ inputs.package || 'all' }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+        run: |
+          set -euo pipefail
+
+          echo "### 📦 @trihex/* Publish Summary" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "| Package | Version | Status |" >> "$GITHUB_STEP_SUMMARY"
+          echo "| :-- | :-- | :-- |" >> "$GITHUB_STEP_SUMMARY"
+
+          for dir in packages/arrow packages/deckgl packages/tiles; do
+            NAME=$(node -p "require('./${dir}/package.json').name")
+            VERSION=$(node -p "require('./${dir}/package.json').version")
+
+            if [ "$TARGET_PACKAGE" != "all" ] && [ "$TARGET_PACKAGE" != "$NAME" ]; then
+              echo "Skipping ${NAME}@${VERSION} (not selected)"
+              continue
+            fi
+
+            PUBLISHED=$(npm view "${NAME}@${VERSION}" version 2>/dev/null || true)
+            if [ "$PUBLISHED" = "$VERSION" ]; then
+              echo "✓ ${NAME}@${VERSION} is already published on npm — skipping."
+              echo "| \`${NAME}\` | \`${VERSION}\` | skipped (already published) |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "→ Dry-run publishing ${NAME}@${VERSION}..."
+              npm publish --workspace="$NAME" --access public --dry-run
+              echo "| \`${NAME}\` | \`${VERSION}\` | dry-run OK |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "→ Publishing ${NAME}@${VERSION} to npm with provenance..."
+              npm publish --workspace="$NAME" --provenance --access public
+              echo "| \`${NAME}\` | \`${VERSION}\` | published |" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done

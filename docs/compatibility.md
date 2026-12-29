@@ -17,9 +17,9 @@
 
 | Package | Version | Peer Dependencies | Internal Dependencies |
 | :-- | :-- | :-- | :-- |
-| `@trihex/arrow` | `0.1.0` | `trihex ^1.0.0`, `apache-arrow >=15 <22` | none |
-| `@trihex/deckgl` | `0.1.0` | `trihex ^1.0.0`, `@deck.gl/core ^9`, `@deck.gl/layers ^9` | none |
-| `@trihex/tiles` | `0.1.0` | `trihex ^1.0.0` | `geojson-vt`, `vt-pbf` |
+| `@trihex/arrow` | `0.1.0` | `trihex ^1.1.0`, `apache-arrow >=15 <22` | none |
+| `@trihex/deckgl` | `0.1.0` | `trihex ^1.1.0`, `@deck.gl/core ^9`, `@deck.gl/layers ^9` | none |
+| `@trihex/tiles` | `0.1.0` | `trihex ^1.1.0` | `geojson-vt`, `vt-pbf` |
 | `@trihex/playground` | private | — | Vite + MapLibre GL + `@deck.gl/mapbox` |
 
 ## Node.js Runtime Support
